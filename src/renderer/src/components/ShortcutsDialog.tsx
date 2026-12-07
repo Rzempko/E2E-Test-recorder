@@ -42,6 +42,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['F8', 'Wstrzymaj / wznów nagrywanie'],
       ['F5', 'Odtwórz scenariusz'],
       ['F6', 'Odtwórz od zaznaczonego kroku'],
+      ['Shift+F6', 'Odtwórz do zaznaczonego kroku'],
       ['F10', 'Wykonaj zaznaczony krok'],
       [`${mod}+F5`, 'Odtwórz wszystkie scenariusze'],
       ['Shift+F5', 'Zatrzymaj odtwarzanie'],

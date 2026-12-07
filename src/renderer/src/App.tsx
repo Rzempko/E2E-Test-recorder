@@ -734,6 +734,9 @@ export function App() {
       case 'run.playFrom':
         if (st) void startRun(st.scenario.id, { from: st.index, to: st.scenario.steps.length - 1 });
         return;
+      case 'run.playTo':
+        if (st) void startRun(st.scenario.id, { from: 0, to: st.index });
+        return;
       case 'run.playStep':
         if (st) void startRun(st.scenario.id, { from: st.index, to: st.index });
         return;

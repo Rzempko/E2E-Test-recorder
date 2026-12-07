@@ -231,6 +231,7 @@ export function ProjectTree({ store, issues, runs, recording, filterRef, onComma
       items = [
         { id: 'run.playStep', label: 'Wykonaj ten krok', accelerator: 'F10' },
         { id: 'run.playFrom', label: 'Odtwórz od tego kroku', accelerator: 'F6' },
+        { id: 'run.playTo', label: 'Odtwórz do tego kroku', accelerator: 'Shift+F6' },
         { id: 'run.record', label: '● Nagrywaj po tym kroku', accelerator: 'F9' },
         sep,
         { id: 'insert.verify', label: '🔍 Dodaj weryfikację po kroku…' },
