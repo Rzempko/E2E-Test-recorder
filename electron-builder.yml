@@ -1,0 +1,51 @@
+appId: com.example.testrecorder
+productName: Test Recorder
+artifactName: ${productName}-${version}-${arch}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/playwright-core/**
+# Przeglądarka jest osadzona w oknie aplikacji (Chromium wbudowane w Electron),
+# więc osobne Chromium Playwrighta nie jest dołączane. Playwright łączy się
+# z nią przez CDP (playwright-core, bez przeglądarek).
+fileAssociations:
+  - ext: trproj
+    name: Test Recorder Project
+    description: Projekt Test Recorder
+  - ext: trscenario
+    name: Test Recorder Scenario
+    description: Scenariusz testowy Test Recorder
+  - ext: trpack
+    name: Test Recorder Pack
+    description: Paczka scenariuszy Test Recorder
+
+# ---------------------------------------------------------------- Windows
+# Wersje standalone (bez instalacji):
+#   portable – pojedynczy plik .exe,
+#   zip      – rozpakowany katalog aplikacji (szybszy start niż portable).
+win:
+  target:
+    - target: portable
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}
+
+# ---------------------------------------------------------------- macOS
+# Wersje standalone: aplikacja .app w obrazie DMG oraz w archiwum ZIP.
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+    - target: zip
+  # Podpis ad-hoc (bez certyfikatu Apple Developer) – wymagany na Apple Silicon.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}

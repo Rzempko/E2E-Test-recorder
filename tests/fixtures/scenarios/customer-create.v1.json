@@ -1,0 +1,17 @@
+{
+  "format": "test-recorder-scenario",
+  "version": 1,
+  "id": "customer-create",
+  "name": "Utworzenie klienta",
+  "description": "Test tworzenia klienta",
+  "baseUrl": "https://test.example.com",
+  "createdAt": "2026-12-05T10:00:00Z",
+  "updatedAt": "2026-12-05T10:00:00Z",
+  "steps": [
+    { "id": "step-1", "type": "navigate", "url": "/customers" },
+    { "id": "step-2", "type": "click", "target": { "strategy": "role", "role": "button", "name": "Dodaj klienta" } },
+    { "id": "step-3", "type": "fill", "target": { "strategy": "label", "value": "Nazwa klienta" }, "value": "Testowa firma" },
+    { "id": "step-4", "type": "click", "target": { "strategy": "role", "role": "button", "name": "Zapisz" } },
+    { "id": "step-5", "type": "assertVisible", "target": { "strategy": "text", "value": "Zapisano pomyślnie" } }
+  ]
+}
