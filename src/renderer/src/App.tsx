@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { copyScenario, defaultStep, moveStep, validateScenario } from '../../engine/ScenarioEngine';
+import { referenceIssues, scenarioCallers, scenarioDependencies } from '../../shared/scenarioRefs';
 import { newStepId } from '../../shared/ids';
 import type { MenuCommand } from '../../shared/menu';
 import type { ImportPreview } from '../../shared/pack';
@@ -171,15 +172,30 @@ export function App() {
   // ------------------------------------------------------------ walidacja
   const issues = useMemo(() => {
     const map = new Map<string, ScenarioIssues>();
+    const entryFor = (id: string) => {
+      let entry = map.get(id);
+      if (!entry) map.set(id, (entry = { general: [], steps: new Map() }));
+      return entry;
+    };
+    const addStepIssue = (id: string, stepIndex: number, message: string) => {
+      const entry = entryFor(id);
+      entry.steps.set(stepIndex, [...(entry.steps.get(stepIndex) ?? []), message]);
+    };
     for (const s of project.scenarios) {
       const result = validateScenario(s);
       if (result.ok) continue;
-      const entry: ScenarioIssues = { general: [], steps: new Map() };
       for (const i of result.issues) {
-        if (i.stepIndex !== null) entry.steps.set(i.stepIndex, [...(entry.steps.get(i.stepIndex) ?? []), i.message]);
-        else entry.general.push(i.message);
+        if (i.stepIndex !== null) addStepIssue(s.id, i.stepIndex, i.message);
+        else entryFor(s.id).general.push(i.message);
       }
-      map.set(s.id, entry);
+    }
+    // Odwołania „Wykonaj scenariusz”: brakujący scenariusz, pętla.
+    for (const r of referenceIssues(project.scenarios)) addStepIssue(project.scenarios[r.scenarioIndex]!.id, r.stepIndex, r.message);
+    // Scenariusz wykonujący scenariusz z błędami też nie da się odtworzyć.
+    const broken = new Set(map.keys());
+    for (const s of project.scenarios) {
+      const bad = scenarioDependencies([s.id], project.scenarios).scenarios.filter((d) => broken.has(d.id));
+      if (bad.length) entryFor(s.id).general.push(`Wykonywany scenariusz zawiera błędy: ${bad.map((d) => `„${d.name}”`).join(', ')}.`);
     }
     return map;
   }, [project.scenarios]);
@@ -347,7 +363,8 @@ export function App() {
     if (!scenario) return;
     setPanel(null);
     try {
-      await call('runner:start', { scenario, projectId: current.id, ...(range ? { range } : {}) });
+      const library = scenarioDependencies([scenario.id], current.scenarios).scenarios;
+      await call('runner:start', { scenario, library, projectId: current.id, ...(range ? { range } : {}) });
     } catch (e) {
       playQueue.current = null;
       error(e);
@@ -565,6 +582,15 @@ export function App() {
     }
     const scenario = findScenario(p, sel.scenarioId);
     if (scenario) {
+      const callers = scenarioCallers(scenario.id, p.scenarios);
+      if (
+        callers.length > 0 &&
+        !window.confirm(
+          `Scenariusz „${scenario.name}” jest wykonywany w: ${callers.map((c) => `„${c.name}”`).join(', ')}. Po usunięciu te kroki trzeba będzie poprawić. Usunąć?`,
+        )
+      ) {
+        return;
+      }
       edit((x) => removeScenario(x, scenario.id), { select: { scenarioId: null, stepId: null } });
       setNotice({ tone: 'info', text: `Usunięto scenariusz „${scenario.name}”. Cofnij: Ctrl+Z.` });
     }

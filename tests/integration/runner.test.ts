@@ -249,6 +249,119 @@ describe('Runner – oczekiwanie i zakres kroków', () => {
   });
 });
 
+describe('Runner – wykonanie innego scenariusza (krok „Wykonaj scenariusz”)', () => {
+  const login = () =>
+    createScenario({
+      id: 'logowanie-abc123',
+      name: 'Logowanie',
+      steps: [
+        { id: 'l1', type: 'navigate', url: '/login' },
+        { id: 'l2', type: 'fill', target: { strategy: 'label', value: 'Użytkownik' }, value: 'jan' },
+        { id: 'l3', type: 'fill', target: { strategy: 'label', value: 'Hasło' }, value: { secret: 'CRM_PASSWORD' } },
+        { id: 'l4', type: 'click', target: { strategy: 'role', role: 'button', name: 'Zaloguj' }, disabled: true },
+        { id: 'l5', type: 'click', target: { strategy: 'role', role: 'button', name: 'Zaloguj' } },
+        { id: 'l6', type: 'waitForUrl', expected: '/customers', match: 'contains' },
+      ],
+    });
+
+  beforeEach(() => {
+    const env = services.environments.save({ name: 'Projektowe', baseUrl: server.origin, filesDir: null });
+    services.projects.assignEnvironment('projekt-1', env.id);
+  });
+
+  it('wykonuje kroki wywołanego scenariusza (także zagnieżdżonego) na tej samej karcie; raport z krokami zagnieżdżonymi', async () => {
+    const wrapper = createScenario({
+      id: 'start-xyz789',
+      name: 'Start',
+      steps: [{ id: 'w1', type: 'runScenario', scenarioId: 'logowanie-abc123' }],
+    });
+    const main = createScenario({
+      name: 'Klienci po zalogowaniu',
+      steps: [
+        { id: 'm1', type: 'runScenario', scenarioId: 'start-xyz789' },
+        { id: 'm2', type: 'navigate', url: '/whoami' },
+        { id: 'm3', type: 'assertText', target: { strategy: 'css', value: '#who' }, expected: 'SESSIONID', match: 'contains' },
+      ],
+    });
+
+    // Brak sekretu używanego w wywołanym scenariuszu – błąd przed startem.
+    await services.startScenario({ scenario: main, library: [wrapper, login()], projectId: 'projekt-1' });
+    let result = (await services.runner.waitForIdle())!;
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('CRM_PASSWORD');
+
+    services.secrets.set('CRM_PASSWORD', 'tajne-haslo-crm');
+    await services.startScenario({ scenario: main, library: [wrapper, login()], projectId: 'projekt-1' });
+    result = (await services.runner.waitForIdle())!;
+    expect(result.error).toBeNull();
+    expect(result.status).toBe('passed');
+    expect(result.steps[0]!.description).toBe('Wykonaj scenariusz „Start”');
+    const children = result.steps[0]!.children!;
+    expect(children.map((c) => [c.path, c.status])).toEqual([
+      ['1.1', 'passed'],
+      ['1.1.1', 'passed'],
+      ['1.1.2', 'passed'],
+      ['1.1.3', 'passed'],
+      ['1.1.4', 'skipped'],
+      ['1.1.5', 'passed'],
+      ['1.1.6', 'passed'],
+    ]);
+    expect(children[0]!.description).toBe('Wykonaj scenariusz „Logowanie”');
+
+    // Raport w bazie zachowuje kroki zagnieżdżone i nie zawiera sekretu.
+    const stored = services.runs.get(result.id);
+    expect(stored.steps[0]!.children).toHaveLength(7);
+    expect(stored.steps[1]!.children).toBeUndefined();
+    expect(JSON.stringify(stored)).not.toContain('tajne-haslo-crm');
+  });
+
+  it('błąd w wywołanym scenariuszu: numer kroku i nazwa scenariusza, zrzut ekranu, reszta niewykonana', async () => {
+    const broken = createScenario({
+      id: 'zepsuty-abc123',
+      name: 'Zepsuty',
+      steps: [
+        { id: 'z1', type: 'navigate', url: '/customers' },
+        { id: 'z2', type: 'click', target: { strategy: 'testId', value: 'nie-istnieje' }, timeoutMs: 300 },
+        { id: 'z3', type: 'navigate', url: '/help' },
+      ],
+    });
+    const main = createScenario({
+      name: 'Główny',
+      steps: [
+        { id: 'm1', type: 'runScenario', scenarioId: 'zepsuty-abc123' },
+        { id: 'm2', type: 'navigate', url: '/help' },
+      ],
+    });
+    await services.startScenario({ scenario: main, library: [broken], projectId: 'projekt-1' });
+    const result = (await services.runner.waitForIdle())!;
+    expect(result.status).toBe('failed');
+    expect(statuses(result)).toEqual(['failed', 'notRun']);
+    expect(result.error).toMatch(/^Krok 1\.2 \(scenariusz „Zepsuty”\): /);
+    expect(result.steps[0]!.screenshot).toBe('step-001.png');
+    expect(result.steps[0]!.children!.map((c) => c.status)).toEqual(['passed', 'failed', 'notRun']);
+    expect(result.steps[0]!.children![1]!.message).not.toContain('Krok');
+  });
+
+  it('brakujący scenariusz albo pętla wywołań – błąd przed startem', async () => {
+    const a = createScenario({ id: 'a-abc123', name: 'A', steps: [{ id: 'a1', type: 'runScenario', scenarioId: 'b-abc123' }] });
+    const b = createScenario({ id: 'b-abc123', name: 'B', steps: [{ id: 'b1', type: 'runScenario', scenarioId: 'a-abc123' }] });
+    await services.startScenario({ scenario: a, library: [b], projectId: 'projekt-1' });
+    let result = (await services.runner.waitForIdle())!;
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('Krok 1.1: wywołanie scenariusza „A” tworzy pętlę.');
+
+    await services.startScenario({ scenario: a, library: [], projectId: 'projekt-1' });
+    result = (await services.runner.waitForIdle())!;
+    expect(result.error).toContain('Krok 1: scenariusz „b-abc123” nie istnieje w projekcie.');
+  });
+
+  it('niepoprawny wywoływany scenariusz – błąd przed startem', () => {
+    const bad = { ...login(), steps: [{ id: 'x', type: 'click', target: { strategy: 'css', value: '' } }] };
+    const main = createScenario({ name: 'M', steps: [{ id: 'm1', type: 'runScenario', scenarioId: 'logowanie-abc123' }] });
+    expect(() => services.startScenario({ scenario: main, library: [bad], projectId: 'projekt-1' })).toThrow(/Wykonywany scenariusz „Logowanie”/);
+  });
+});
+
 describe('Runner – błędy i raporty', () => {
   it('nieudana asercja: komunikat po polsku, zrzut ekranu, pozostałe kroki niewykonane', async () => {
     const scenario = save('Błąd', [

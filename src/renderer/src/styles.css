@@ -392,6 +392,8 @@ textarea.input { resize: vertical; }
 .tree-no { min-width: 20px; text-align: right; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .tree-kind { width: 16px; text-align: center; font-size: 12px; }
 .tree-kind.kind-action { color: var(--primary); }
+.tree-kind.kind-call { color: #6b3fa0; font-weight: 700; }
+.tree-step.kind-call .tree-label { color: #4b2a78; font-weight: 500; }
 .tree-step.kind-assert .tree-label { color: #17603a; }
 .tree-step.kind-wait .tree-label { color: #7a4a00; }
 .tree-step.disabled .tree-label { text-decoration: line-through; opacity: 0.55; }
@@ -493,3 +495,15 @@ kbd { font-family: var(--mono); font-size: 11.5px; background: #eef0f3; border: 
 .modal-full { width: min(1400px, 96vw); height: 92vh; max-height: 92vh; }
 .modal-full .modal-body { flex: 1; min-height: 0; padding: 0; gap: 0; }
 .modal-full .fullpage { flex: 1; }
+
+/* krok „Wykonaj scenariusz” – kroki wywołanego scenariusza */
+.run-children { margin-top: 4px; }
+.run-children > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.run-steps-nested { margin: 4px 0 0; border-left: 2px solid #d9cdeb; padding-left: 6px; }
+.run-steps-nested .run-step { font-size: 12.5px; }
+.props-children { margin: 6px 0; font-size: 12.5px; }
+.props-children > summary { cursor: pointer; }
+.child-steps { list-style: none; margin: 4px 0 0; padding: 0; }
+.child-step { padding: 1px 0; }
+.child-step.result-failed { color: var(--danger); }
+.child-step.result-passed .step-no { color: #17603a; }

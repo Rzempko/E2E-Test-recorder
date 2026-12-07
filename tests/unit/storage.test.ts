@@ -25,7 +25,7 @@ const sample = (name = 'Utworzenie klienta') =>
 
 describe('Database', () => {
   it('schemat w wersji 1', () => {
-    expect(db.schemaVersion).toBe(3);
+    expect(db.schemaVersion).toBe(4);
   });
 
   it('transakcja: wyjątek wycofuje wszystkie zmiany (także zagnieżdżone)', () => {

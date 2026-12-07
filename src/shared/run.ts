@@ -7,6 +7,22 @@ import { z } from 'zod';
 
 export const StepRunStatusSchema = z.enum(['pending', 'running', 'passed', 'failed', 'skipped', 'notRun']);
 
+/**
+ * Wynik kroku wykonanego wewnątrz wywołanego scenariusza („Wykonaj scenariusz”),
+ * w kolejności wykonania (przejście w głąb). `path` – numer kroku, np. „3.2”.
+ */
+export const ChildStepResultSchema = z.object({
+  path: z.string(),
+  depth: z.number().int().min(1),
+  stepId: z.string(),
+  type: z.string(),
+  description: z.string(),
+  status: StepRunStatusSchema,
+  message: z.string().nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  warnings: z.array(z.string()),
+});
+
 export const StepResultSchema = z.object({
   index: z.number().int().nonnegative(),
   stepId: z.string(),
@@ -19,6 +35,8 @@ export const StepResultSchema = z.object({
   durationMs: z.number().int().nonnegative().nullable(),
   /** Ostrzeżenia, np. użycie selektora zapasowego. */
   warnings: z.array(z.string()),
+  /** Kroki wywołanego scenariusza (tylko krok „Wykonaj scenariusz”). */
+  children: z.array(ChildStepResultSchema).optional(),
 });
 
 export const RunStatusSchema = z.enum(['running', 'passed', 'failed', 'aborted', 'error']);
@@ -61,6 +79,7 @@ export const RunnerStatusSchema = z.object({
 
 export type StepRunStatus = z.infer<typeof StepRunStatusSchema>;
 export type StepResult = z.infer<typeof StepResultSchema>;
+export type ChildStepResult = z.infer<typeof ChildStepResultSchema>;
 export type RunStatus = z.infer<typeof RunStatusSchema>;
 export type ConsoleEntry = z.infer<typeof ConsoleEntrySchema>;
 export type RunSummary = z.infer<typeof RunSummarySchema>;

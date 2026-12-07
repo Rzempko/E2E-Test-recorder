@@ -195,6 +195,8 @@ export const ipcContract = {
   'runner:start': {
     request: z.strictObject({
       scenario: z.unknown(),
+      /** Scenariusze wykonywane krokami „Wykonaj scenariusz” (zależności, także pośrednie). */
+      library: z.array(z.unknown()).max(1000).optional(),
       projectId: ScenarioIdSchema,
       range: z.strictObject({ from: z.number().int().min(0), to: z.number().int().min(0) }).optional(),
     }),

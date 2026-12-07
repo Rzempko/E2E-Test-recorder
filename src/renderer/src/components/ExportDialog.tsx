@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Scenario } from '../../../shared/scenario.schema';
 import { stepsLabel } from '../../../shared/plural';
+import { scenarioDependencies } from '../../../shared/scenarioRefs';
 import { call, messageOf } from '../api';
 import { Alert, Modal } from './ui';
 
@@ -26,6 +27,12 @@ export function ExportDialog({ scenarios, initial, onClose }: ExportDialogProps)
   const chosen = scenarios.filter((s) => selected.has(s.id));
   const ids = chosen.map((s) => s.id);
   const effectiveFormat = ids.length > 1 ? 'pack' : format;
+  // Scenariusze wykonywane krokiem „Wykonaj scenariusz”, których nie zaznaczono.
+  const missingDeps = scenarioDependencies(ids, scenarios).scenarios.filter((s) => !selected.has(s.id));
+  const addDeps = () => {
+    setSelected((prev) => new Set([...prev, ...missingDeps.map((s) => s.id)]));
+    setFormat('pack');
+  };
 
   useEffect(() => {
     if (ids.length === 0) {
@@ -116,6 +123,15 @@ export function ExportDialog({ scenarios, initial, onClose }: ExportDialogProps)
             Paczka (.trpack)
           </label>
         </div>
+      ) : null}
+      {missingDeps.length > 0 ? (
+        <Alert tone="warn">
+          Zaznaczone scenariusze wykonują scenariusze, których nie ma w eksporcie: {missingDeps.map((s) => `„${s.name}”`).join(', ')}. Bez
+          nich import na innym komputerze będzie wymagał poprawienia kroków.{' '}
+          <button type="button" className="link-btn" onClick={addDeps}>
+            Dołącz je ({missingDeps.length})
+          </button>
+        </Alert>
       ) : null}
       {warnings.length > 0 ? (
         <Alert tone="warn">

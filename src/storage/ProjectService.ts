@@ -13,6 +13,7 @@ import {
   type RecentProject,
 } from '../shared/project.schema';
 import type { Scenario } from '../shared/scenario.schema';
+import { referenceIssues } from '../shared/scenarioRefs';
 import { toValidationIssues } from '../shared/validation';
 import type { Database } from './Database';
 import type { EnvironmentRepository } from './EnvironmentRepository';
@@ -78,6 +79,17 @@ export class ProjectService {
     if (!parsed.success) {
       const issues = toValidationIssues(parsed.error);
       throw invalid(`Projekt zawiera błędy (${issues.length}). Popraw je przed zapisem.`, issues);
+    }
+    // Odwołania „Wykonaj scenariusz” – sprawdzane przy zapisie (nie przy otwieraniu,
+    // żeby projekt z błędnym odwołaniem dało się otworzyć i poprawić).
+    const refs = referenceIssues(parsed.data.scenarios);
+    if (refs.length > 0) {
+      const issues = refs.map((r) => ({
+        path: ['scenarios', r.scenarioIndex, 'steps', r.stepIndex, 'scenarioId'],
+        stepIndex: r.stepIndex,
+        message: `„${parsed.data.scenarios[r.scenarioIndex]!.name}”, krok ${r.stepIndex + 1}: ${r.message}`,
+      }));
+      throw invalid(`Projekt zawiera błędy (${issues.length}). Popraw je przed zapisem: ${issues[0]!.message}`, issues);
     }
     return parsed.data;
   }

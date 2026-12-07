@@ -159,6 +159,8 @@ export function defaultStep(type: StepType, target: Target = EMPTY_TARGET): Step
       return { id, type, target, state: 'visible' };
     case 'closePage':
       return { id, type };
+    case 'runScenario':
+      return { id, type, scenarioId: '' };
     case 'wait':
       return { id, type, durationMs: 1000 };
     case 'waitForLoad':

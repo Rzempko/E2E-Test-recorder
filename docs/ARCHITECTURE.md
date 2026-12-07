@@ -101,6 +101,7 @@ type Step = StepBase & (
   | { type: 'waitForLoad'; state: 'load'|'domcontentloaded'|'networkidle' }
   | { type: 'waitForUrl'; expected: string; match: 'exact'|'contains'|'regex' }
   | { type: 'closePage' }
+  | { type: 'runScenario'; scenarioId: string }            // wykonaj inny scenariusz projektu (np. „Logowanie”)
   // Asercje
   | { type: 'assertVisible' | 'assertHidden' | 'assertEnabled' | 'assertDisabled'; target: Target }
   | { type: 'assertChecked'; target: Target; checked: boolean }
@@ -124,6 +125,8 @@ interface Scenario {
 ```
 
 **Rozszerzalność:** nowe typy kroków dodajemy do unii, a schemat i Runner mają po jednym handlerze na typ (rejestr `type → handler`, wymuszony przez TypeScript jako `Record<Step['type'], Handler>`). Kompilator pilnuje, żeby żaden typ nie został bez obsługi. Zmiana niekompatybilna wymaga podbicia `version` i dodania migracji.
+
+**Wywołanie scenariusza (`runScenario`):** odwołanie po `id` do innego scenariusza projektu – zmiana w „Logowaniu” działa od razu we wszystkich scenariuszach, które go używają. Kroki wywołanego scenariusza działają na tych samych kartach (alias `main` itd.); `page` i `timeoutMs` samego kroku są ignorowane. Logika odwołań w `shared/scenarioRefs.ts`: zależności (także pośrednie), brakujące scenariusze, pętle (A → B → A), przepinanie id. Brakujące odwołanie lub pętla blokują **zapis** projektu i odtwarzanie, ale nie otwarcie pliku (żeby dało się go poprawić). Renderer wysyła do `runner:start` szkic scenariusza + jego zależności (`library`). Runner rozwija wywołania (`expandScenario`, maks. 10 poziomów, 20 000 kroków po rozwinięciu), kontrola wstępna obejmuje kroki wywołanych scenariuszy (sekrety, adresy względne, pliki, regexy). Wyniki kroków zagnieżdżonych trafiają do `StepResult.children` (numer `3.2.1`, kolumna `run_steps.children`, JSON); błąd w środku → komunikat „Krok 1.2 (scenariusz „Logowanie”): …” i zrzut ekranu karty kroku zagnieżdżonego. Eksport: dialog podpowiada dołączenie używanych scenariuszy; import „jako kopia” przepina odwołania na kopie z tej samej paczki. Usunięcie używanego scenariusza wymaga potwierdzenia.
 
 **Migracje:** `MigrationService` trzyma rejestr `{ fromVersion: n, migrate(raw: unknown): unknown }`. Plik jest parsowany jako `unknown`, odczytywana jest `version`, migracje wykonywane są łańcuchowo `n → n+1 → … → current`, a na końcu idzie walidacja Zod bieżącej wersji. Wersja wyższa od obsługiwanej daje błąd „nieobsługiwana wersja (wymagana nowsza aplikacja)”. Rejestr jest wstrzykiwany, więc mechanizm testujemy na migracjach testowych v1→v2→v3 bez sztucznego podbijania formatu produkcyjnego.
 
@@ -156,7 +159,7 @@ interface Scenario {
 - **MigrationService.ts**: łańcuch migracji wersji formatu, wersja przyszła → czytelny błąd.
 
 ### storage/
-- **Database.ts** (`node:sqlite`, WAL, migracje schematu – wersja 3: `recent_projects`, `project_environment`), **EnvironmentRepository.ts**, **RunRepository.ts**, **ScenarioRepository.ts** (tylko odczyt scenariuszy poprzedniej wersji i testy).
+- **Database.ts** (`node:sqlite`, WAL, migracje schematu – wersja 3: `recent_projects`, `project_environment`; wersja 4: `run_steps.children` – wyniki kroków wywołanych scenariuszy), **EnvironmentRepository.ts**, **RunRepository.ts**, **ScenarioRepository.ts** (tylko odczyt scenariuszy poprzedniej wersji i testy).
 - **ProjectService.ts**: odczyt (limit 50 MB, migracja scenariuszy, czytelne błędy), walidacja i atomowy zapis `.trproj`, lista ostatnich projektów (10), środowisko projektu.
 
 ### Katalog konfiguracji (domyślnie `~/.e2e_test_rec`)

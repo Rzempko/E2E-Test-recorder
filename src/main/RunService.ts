@@ -31,6 +31,8 @@ export interface RunServiceDeps {
 
 export interface StartRunInput {
   scenario: Scenario;
+  /** Scenariusze wykonywane krokami „Wykonaj scenariusz”. */
+  library?: Scenario[] | undefined;
   environment: Environment | null;
   /** Zakres kroków (indeksy włącznie) – „odtwórz od kroku”, „wykonaj krok”. */
   range?: { from: number; to: number } | undefined;
@@ -105,7 +107,7 @@ export class RunService {
     this.deps.runs.start({ id, scenarioId: scenario.id, scenarioName: scenario.name, environmentName, baseUrl: baseUrl ?? null, startedAt });
     this.set({ state: 'running', run, currentIndex: null });
 
-    this.current = this.execute(run, scenario, environment, baseUrl, controller, input.range).finally(() => {
+    this.current = this.execute(run, scenario, input.library ?? [], environment, baseUrl, controller, input.range).finally(() => {
       this.controller = null;
       this.current = null;
     });
@@ -116,6 +118,7 @@ export class RunService {
   private async execute(
     run: RunDetail,
     scenario: Scenario,
+    library: Scenario[],
     environment: Environment | null,
     baseUrl: string | undefined,
     controller: AbortController,
@@ -128,6 +131,7 @@ export class RunService {
         context,
         page,
         scenario,
+        library,
         environment: { baseUrl, filesDir: environment?.filesDir ?? null, secret: (n) => this.deps.secret(n) },
         artifactsDir: this.artifactsDir(run.id),
         signal: controller.signal,
@@ -149,7 +153,7 @@ export class RunService {
           index,
           stepId: s.id,
           type: s.type,
-          description: s.description?.trim() || describeStep(s),
+          description: s.description?.trim() || describeStep(s, (id) => library.find((l) => l.id === id)?.name),
           status: 'notRun',
           message: null,
           screenshot: null,

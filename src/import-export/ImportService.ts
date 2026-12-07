@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { copyScenario, secretsUsed } from '../engine/ScenarioEngine';
+import { remapScenarioCalls } from '../shared/scenarioRefs';
 import { AppError } from '../shared/errors';
 import { randomSuffix } from '../shared/ids';
 import {
@@ -365,11 +366,19 @@ export class ImportService {
     if (request.environmentId) this.deps.environments.get(request.environmentId);
     const now = options.now ?? new Date();
 
+    // Scenariusze importowane jako kopie dostają nowe id – odwołania „Wykonaj
+    // scenariusz” w importowanych scenariuszach przepinamy na kopie.
+    const copies = new Map<string, Scenario>();
+    for (const { entry, action } of plan) {
+      if (action === 'copy' && entry.scenario) copies.set(entry.scenario.id, copyScenario(entry.scenario, this.uniqueName(entry.scenario.name), now));
+    }
+    const idMap = new Map([...copies].map(([from, copy]) => [from, copy.id]));
+
     const result = this.deps.db.transaction(() => {
       const imported: ImportResult['imported'] = [];
       let skipped = 0;
       for (const { entry, action } of plan) {
-        const scenario = entry.scenario;
+        const scenario = entry.scenario ? remapScenarioCalls(entry.scenario, idMap) : entry.scenario;
         if (action === 'skip' || !scenario) {
           skipped++;
           continue;
@@ -382,7 +391,7 @@ export class ImportService {
         } else if (action === 'replace') {
           saved = this.deps.scenarios.save(scenario);
         } else {
-          saved = this.deps.scenarios.insert(copyScenario(scenario, this.uniqueName(scenario.name), now));
+          saved = this.deps.scenarios.insert(remapScenarioCalls(copies.get(entry.scenario!.id)!, idMap));
         }
         if (request.environmentId) this.deps.environments.assign(saved.id, request.environmentId);
         imported.push({ id: saved.id, name: saved.name, action });

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../shared/errors';
-import { ConsoleEntrySchema, type ConsoleEntry, type RunDetail, type RunStatus, type RunSummary, type StepResult } from '../shared/run';
+import { ChildStepResultSchema, ConsoleEntrySchema, type ConsoleEntry, type RunDetail, type RunStatus, type RunSummary, type StepResult } from '../shared/run';
 import type { Database } from './Database';
 
 /** Historia wykonań scenariuszy (raporty). */
@@ -31,6 +31,7 @@ interface StepRow {
   screenshot: string | null;
   duration_ms: number | null;
   warnings: string | null;
+  children: string | null;
 }
 
 const SUMMARY_SELECT = `
@@ -117,11 +118,14 @@ export class RunRepository {
         .run(result.status, result.error, result.finishedAt, result.durationMs, JSON.stringify(result.console), id);
       this.db.prepare('DELETE FROM run_steps WHERE run_id = ?').run(id);
       const insert = this.db.prepare(
-        `INSERT INTO run_steps (run_id, idx, step_id, step_type, description, status, message, screenshot, duration_ms, warnings)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO run_steps (run_id, idx, step_id, step_type, description, status, message, screenshot, duration_ms, warnings, children)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const s of result.steps) {
-        insert.run(id, s.index, s.stepId, s.type, s.description, s.status, s.message, s.screenshot, s.durationMs, JSON.stringify(s.warnings));
+        insert.run(
+          id, s.index, s.stepId, s.type, s.description, s.status, s.message, s.screenshot, s.durationMs, JSON.stringify(s.warnings),
+          s.children ? JSON.stringify(s.children) : null,
+        );
       }
     });
   }
@@ -148,6 +152,7 @@ export class RunRepository {
         screenshot: s.screenshot,
         durationMs: s.duration_ms,
         warnings: parseJson(s.warnings, z.array(z.string()), []),
+        ...(s.children ? { children: parseJson(s.children, z.array(ChildStepResultSchema), []) } : {}),
       }),
     );
     return { ...toSummary(row), steps, console: parseJson(row.console_log, z.array(ConsoleEntrySchema), []) };

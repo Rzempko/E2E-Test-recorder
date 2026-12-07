@@ -169,6 +169,21 @@ const WaitForStep = z.strictObject({
 });
 const ClosePageStep = z.strictObject({ ...stepBase, type: z.literal('closePage') });
 
+/**
+ * Wykonanie innego scenariusza projektu jako kroku (np. „Logowanie”).
+ * Odwołanie po identyfikatorze – zmiany w scenariuszu wywoływanym działają
+ * od razu we wszystkich scenariuszach, które go używają. Kroki wywołanego
+ * scenariusza działają na tych samych kartach (alias „main” itd.).
+ */
+const RunScenarioStep = z.strictObject({
+  ...stepBase,
+  type: z.literal('runScenario'),
+  scenarioId: z
+    .string()
+    .min(1, { message: 'Wybierz scenariusz do wykonania', abort: true })
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/, 'Niepoprawny identyfikator scenariusza'),
+});
+
 // oczekiwanie
 /** Stała pauza – ostateczność, gdy aplikacja nie daje sygnału gotowości (animacje, opóźnione zapisy). */
 const WaitStep = z.strictObject({ ...stepBase, type: z.literal('wait'), durationMs: z.number().int().min(0).max(600_000) });
@@ -217,7 +232,7 @@ const AssertCount = z.strictObject({
 
 export const StepSchema = z.discriminatedUnion('type', [
   NavigateStep, ClickStep, FillStep, PressStep, SelectStep, CheckStep, UncheckStep, UploadStep, HoverStep,
-  WaitForStep, ClosePageStep, WaitStep, WaitForLoadStep, WaitForUrlStep,
+  WaitForStep, ClosePageStep, RunScenarioStep, WaitStep, WaitForLoadStep, WaitForUrlStep,
   AssertVisible, AssertHidden, AssertEnabled, AssertDisabled, AssertChecked, AssertText, AssertValue, AssertUrl,
   AssertCount,
 ]);
@@ -279,6 +294,10 @@ export function isWait(step: Step): boolean {
 
 export function isAssertion(step: Step): boolean {
   return (ASSERTION_TYPES as readonly string[]).includes(step.type);
+}
+
+export function isScenarioCall(step: Step): step is Extract<Step, { type: 'runScenario' }> {
+  return step.type === 'runScenario';
 }
 
 export function stepTarget(step: Step): Target | undefined {

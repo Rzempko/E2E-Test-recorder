@@ -60,7 +60,68 @@ function ValueEditor({
   );
 }
 
-export function StepForm({ step, onChange, secrets }: { step: Step; onChange: (s: Step) => void; secrets: string[] }) {
+/** Scenariusz, który można wybrać w kroku „Wykonaj scenariusz”. */
+export interface CallableScenario {
+  id: string;
+  name: string;
+  steps: number;
+  /** Wybór utworzyłby pętlę wywołań (A → B → A). */
+  loop: boolean;
+}
+
+function ScenarioCallEditor({
+  step,
+  scenarios,
+  onChange,
+  onOpenScenario,
+}: {
+  step: StepOf<'runScenario'>;
+  scenarios: CallableScenario[];
+  onChange: (scenarioId: string) => void;
+  onOpenScenario?: ((id: string) => void) | undefined;
+}) {
+  const known = scenarios.some((s) => s.id === step.scenarioId);
+  return (
+    <FormRow
+      label="Scenariusz"
+      hint="Kroki wybranego scenariusza zostaną wykonane w tym miejscu, na tych samych kartach przeglądarki. Zmiany w nim działają od razu we wszystkich scenariuszach, które go używają."
+    >
+      {(id) => (
+        <div className="row">
+          <select id={id} className="input" value={step.scenarioId} onChange={(e) => onChange(e.target.value)} aria-label="Wykonywany scenariusz">
+            <option value="">— wybierz scenariusz —</option>
+            {step.scenarioId && !known ? <option value={step.scenarioId}>„{step.scenarioId}” (nie istnieje)</option> : null}
+            {scenarios.map((s) => (
+              <option key={s.id} value={s.id} disabled={s.loop && s.id !== step.scenarioId}>
+                {s.name} ({s.steps}){s.loop ? ' – pętla' : ''}
+              </option>
+            ))}
+          </select>
+          {onOpenScenario ? (
+            <button type="button" className="btn btn-small" disabled={!known} onClick={() => onOpenScenario(step.scenarioId)} title="Przejdź do scenariusza">
+              Otwórz
+            </button>
+          ) : null}
+        </div>
+      )}
+    </FormRow>
+  );
+}
+
+export function StepForm({
+  step,
+  onChange,
+  secrets,
+  scenarios = [],
+  onOpenScenario,
+}: {
+  step: Step;
+  onChange: (s: Step) => void;
+  secrets: string[];
+  /** Scenariusze do wyboru w kroku „Wykonaj scenariusz” (bez bieżącego). */
+  scenarios?: CallableScenario[];
+  onOpenScenario?: (id: string) => void;
+}) {
   const set = <T extends Step>(patch: Partial<T>) => onChange({ ...step, ...patch } as Step);
   const unset = (key: string) => {
     const copy = { ...step } as Record<string, unknown>;
@@ -86,6 +147,15 @@ export function StepForm({ step, onChange, secrets }: { step: Step; onChange: (s
 
   return (
     <div className="step-form">
+      {step.type === 'runScenario' ? (
+        <ScenarioCallEditor
+          step={step}
+          scenarios={scenarios}
+          onOpenScenario={onOpenScenario}
+          onChange={(scenarioId) => set<StepOf<'runScenario'>>({ scenarioId })}
+        />
+      ) : null}
+
       {step.type === 'navigate' ? (
         <TextInput
           label="Adres"
@@ -313,6 +383,8 @@ export function StepForm({ step, onChange, secrets }: { step: Step; onChange: (s
           placeholder="Domyślnie opis generowany automatycznie"
           onChange={(v) => (v ? set({ description: v }) : unset('description'))}
         />
+        {step.type === 'runScenario' ? null : (
+        <>
         <TextInput
           label="Karta"
           mono
@@ -329,6 +401,8 @@ export function StepForm({ step, onChange, secrets }: { step: Step; onChange: (s
           placeholder="domyślny"
           onChange={(v) => (v === undefined ? unset('timeoutMs') : set({ timeoutMs: v }))}
         />
+        </>
+        )}
       </details>
     </div>
   );

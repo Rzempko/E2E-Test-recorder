@@ -85,6 +85,10 @@ const SCHEMA_MIGRATIONS: readonly string[] = [
     environment_id TEXT NOT NULL REFERENCES environments(id) ON DELETE CASCADE
   );
   `,
+  // 4 – wyniki kroków wywołanych scenariuszy („Wykonaj scenariusz”), JSON
+  `
+  ALTER TABLE run_steps ADD COLUMN children TEXT;
+  `,
 ];
 
 export class Database {

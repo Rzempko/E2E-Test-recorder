@@ -68,6 +68,7 @@ describe('ScenarioSchema', () => {
       const step = defaultStep(type, { strategy: 'testId', value: 'x' });
       const s = { ...example(), steps: [step] };
       if (step.type === 'select') step.options = [{ value: 'a' }];
+      if (step.type === 'runScenario') step.scenarioId = 'logowanie-abc123';
       const r = ScenarioSchema.safeParse(s);
       expect(r.success, `${type}: ${r.success ? '' : JSON.stringify(r.error.issues)}`).toBe(true);
     }

@@ -14,11 +14,12 @@ import {
   type Step,
   type StepType,
 } from '../../../shared/scenario.schema';
+import { calledScenarioIds, scenarioCallers, wouldCreateLoop } from '../../../shared/scenarioRefs';
 import { findScenario, updateScenario } from '../state/projectOps';
 import type { ProjectStore } from '../state/useProjectStore';
 import { KIND_ICON, stepKind } from './ProjectTree';
 import { formatDuration, RUN_TONE, Screenshot } from './RunView';
-import { StepForm } from './StepForm';
+import { StepForm, type CallableScenario } from './StepForm';
 import { Alert, Badge } from './ui';
 
 export interface ScenarioIssues {
@@ -205,6 +206,41 @@ function LastRun({ run, onOpenReport }: { run: RunDetail; onOpenReport(id: strin
   );
 }
 
+/** Powiązania przez krok „Wykonaj scenariusz”: kogo scenariusz wykonuje i kto go używa. */
+function ScenarioLinks({ scenario, store }: { scenario: Scenario; store: ProjectStore }) {
+  const { project, select } = store;
+  const callers = scenarioCallers(scenario.id, project.scenarios);
+  const called = calledScenarioIds(scenario)
+    .map((id) => findScenario(project, id))
+    .filter((s): s is Scenario => s !== undefined);
+  if (callers.length === 0 && called.length === 0) return null;
+  const links = (list: Scenario[]) =>
+    list.map((s, i) => (
+      <span key={s.id}>
+        {i > 0 ? ', ' : ''}
+        <button type="button" className="link-btn" onClick={() => select({ scenarioId: s.id, stepId: null })}>
+          {s.name}
+        </button>
+      </span>
+    ));
+  return (
+    <dl className="props-meta">
+      {called.length ? (
+        <>
+          <dt>Wykonuje</dt>
+          <dd>{links(called)}</dd>
+        </>
+      ) : null}
+      {callers.length ? (
+        <>
+          <dt>Używany w</dt>
+          <dd>{links(callers)}</dd>
+        </>
+      ) : null}
+    </dl>
+  );
+}
+
 function ScenarioProperties(props: PropertiesPanelProps & { scenario: Scenario }) {
   const { scenario, store, secrets, issues, projectEnvId, runDetails } = props;
   const [newType, setNewType] = useState<StepType>('click');
@@ -258,6 +294,8 @@ function ScenarioProperties(props: PropertiesPanelProps & { scenario: Scenario }
         <dd className="mono">{scenario.id}</dd>
       </dl>
 
+      <ScenarioLinks scenario={scenario} store={store} />
+
       {run ? <LastRun run={run} onOpenReport={props.onOpenReport} /> : null}
 
       <div className="row">
@@ -309,6 +347,26 @@ function ScenarioProperties(props: PropertiesPanelProps & { scenario: Scenario }
 
 // ---------------------------------------------------------------------------
 
+/** Wyniki kroków wywołanego scenariusza (ostatni przebieg). */
+function ChildResults({ items }: { items: NonNullable<RunDetail['steps'][number]['children']> }) {
+  const failed = items.find((c) => c.status === 'failed');
+  const passed = items.filter((c) => c.status === 'passed').length;
+  return (
+    <details className="props-children" open={failed !== undefined}>
+      <summary>
+        Kroki scenariusza: {passed}/{items.length} OK{failed ? ` · błąd w kroku ${failed.path}` : ''}
+      </summary>
+      <ol className="child-steps">
+        {items.map((c) => (
+          <li key={c.path} className={`child-step result-${c.status}`} style={{ paddingLeft: `${(c.depth - 1) * 14}px` }}>
+            <span className="step-no">{c.path}</span> {c.description} <span className="muted">· {STEP_STATUS_LABELS[c.status]}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function StepProperties(props: PropertiesPanelProps & { scenario: Scenario; step: Step; index: number }) {
   const { scenario, step, index, store, secrets, issues, runDetails } = props;
   const [newType, setNewType] = useState<StepType>('assertVisible');
@@ -316,6 +374,17 @@ function StepProperties(props: PropertiesPanelProps & { scenario: Scenario; step
   const run = runDetails.get(scenario.id);
   const result = run?.steps.find((r) => r.stepId === step.id);
   const kind = stepKind(step);
+  const { project } = store;
+  const nameOf = (id: string) => findScenario(project, id)?.name;
+  const callable = useMemo<CallableScenario[]>(
+    () =>
+      step.type === 'runScenario'
+        ? project.scenarios
+            .filter((s) => s.id !== scenario.id)
+            .map((s) => ({ id: s.id, name: s.name, steps: s.steps.length, loop: wouldCreateLoop(scenario.id, s.id, project.scenarios) }))
+        : [],
+    [step.type, project.scenarios, scenario.id],
+  );
 
   const replace = (next: Step, key: string) =>
     store.edit((p) => updateScenario(p, scenario.id, (s) => ({ ...s, steps: s.steps.map((x) => (x.id === step.id ? next : x)) })), {
@@ -328,7 +397,7 @@ function StepProperties(props: PropertiesPanelProps & { scenario: Scenario; step
         <span className={`tree-kind kind-${kind}`}>{KIND_ICON[kind]}</span> Krok {index + 1}
         <span className="muted"> · {scenario.name}</span>
       </h2>
-      <p className="step-summary">{step.description?.trim() || describeStep(step)}</p>
+      <p className="step-summary">{step.description?.trim() || describeStep(step, nameOf)}</p>
 
       <label className="props-field">
         <span>Typ kroku</span>
@@ -361,7 +430,16 @@ function StepProperties(props: PropertiesPanelProps & { scenario: Scenario; step
         </div>
       ) : null}
 
-      <StepForm key={step.id} step={step} secrets={secrets} onChange={(s) => replace(s, 'form')} />
+      {result?.children?.length ? <ChildResults items={result.children} /> : null}
+
+      <StepForm
+        key={step.id}
+        step={step}
+        secrets={secrets}
+        scenarios={callable}
+        onOpenScenario={(id) => store.select({ scenarioId: id, stepId: null })}
+        onChange={(s) => replace(s, 'form')}
+      />
 
       <div className="row">
         <button type="button" className="btn btn-play" disabled={props.running} onClick={() => props.onCommand('run.playStep')} title="F10">

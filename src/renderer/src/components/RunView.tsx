@@ -88,7 +88,7 @@ export interface RunViewProps {
 export function RunView({ run, currentIndex, liveLabel, actions, full }: RunViewProps) {
   const done = run.steps.filter((s) => s.status === 'passed' || s.status === 'failed' || s.status === 'skipped').length;
   const total = run.steps.length || run.stepCount;
-  const warnings = run.steps.reduce((n, s) => n + s.warnings.length, 0);
+  const warnings = run.steps.reduce((n, s) => n + s.warnings.length + (s.children ?? []).reduce((m, c) => m + c.warnings.length, 0), 0);
   const errors = run.console.filter((c) => c.type !== 'warning');
 
   return (
@@ -142,6 +142,38 @@ export function RunView({ run, currentIndex, liveLabel, actions, full }: RunView
                     ⚠ {w}
                   </span>
                 ))}
+                {s.children?.length ? (
+                  <details className="run-children" open={s.status === 'failed' || live}>
+                    <summary>
+                      Kroki scenariusza ({s.children.filter((c) => c.status === 'passed').length}/{s.children.length})
+                    </summary>
+                    <ol className="run-steps run-steps-nested">
+                      {s.children.map((c) => (
+                        <li
+                          key={c.path}
+                          className={`run-step run-step-${c.status}${c.status === 'running' ? ' run-step-live' : ''}`}
+                          data-step-status={c.status}
+                          style={{ marginLeft: `${(c.depth - 1) * 16}px` }}
+                        >
+                          <span className={`run-icon run-icon-${c.status}`} title={STEP_STATUS_LABELS[c.status]} aria-label={STEP_STATUS_LABELS[c.status]}>
+                            {STEP_ICON[c.status]}
+                          </span>
+                          <span className="step-no">{c.path}</span>
+                          <div className="step-body">
+                            <span className="step-text">{c.description}</span>
+                            {c.message ? <span className={c.status === 'failed' ? 'run-error' : 'hint'}>{c.message}</span> : null}
+                            {c.warnings.map((w, i) => (
+                              <span key={i} className="step-warning">
+                                ⚠ {w}
+                              </span>
+                            ))}
+                          </div>
+                          <span className="muted run-duration">{c.durationMs !== null ? formatDuration(c.durationMs) : ''}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                ) : null}
                 {s.screenshot ? <Screenshot runId={run.id} file={s.screenshot} /> : null}
               </div>
               <span className="muted run-duration">{s.durationMs !== null ? formatDuration(s.durationMs) : ''}</span>

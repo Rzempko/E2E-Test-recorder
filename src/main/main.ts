@@ -531,7 +531,7 @@ const handlers: IpcHandlerMap = {
   'selector:test': async ({ target }) => services.picker.test(await activePageOrThrow(), target),
 
   // ------------------------------------------------------------ odtwarzanie i raporty
-  'runner:start': async ({ scenario, projectId, range }) => services.startScenario({ scenario, projectId, range }),
+  'runner:start': async ({ scenario, library, projectId, range }) => services.startScenario({ scenario, library, projectId, range }),
   'runner:stop': async () => services.runner.stop(),
   'runner:getStatus': async () => services.runner.getStatus(),
   'runs:list': async (req) => services.runs.list({ scenarioId: req?.scenarioId }),

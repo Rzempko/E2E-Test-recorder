@@ -126,7 +126,7 @@ export class AppServices {
    * Uruchamia scenariusz otwartego projektu (szkic z edytora – nie trzeba
    * zapisywać projektu przed odtworzeniem) w środowisku przypisanym do projektu.
    */
-  startScenario(input: { scenario: unknown; projectId: string; range?: { from: number; to: number } | undefined }) {
+  startScenario(input: { scenario: unknown; library?: unknown[] | undefined; projectId: string; range?: { from: number; to: number } | undefined }) {
     const parsed = ScenarioSchema.safeParse(input.scenario);
     if (!parsed.success) {
       const issues = toValidationIssues(parsed.error);
@@ -137,7 +137,17 @@ export class AppServices {
     if (range && (range.from > range.to || range.to >= scenario.steps.length)) {
       throw new AppError('VALIDATION', 'Niepoprawny zakres kroków do odtworzenia.');
     }
-    return this.runner.start({ scenario, environment: this.projects.environmentFor(input.projectId), range });
+    const library = (input.library ?? []).map((raw) => {
+      const item = ScenarioSchema.safeParse(raw);
+      if (!item.success) {
+        const name = typeof raw === 'object' && raw !== null ? String((raw as { name?: unknown }).name ?? '') : '';
+        throw new AppError('SCENARIO_INVALID', `Wykonywany scenariusz „${name}” zawiera błędy – popraw go przed odtworzeniem.`, {
+          issues: toValidationIssues(item.error),
+        });
+      }
+      return item.data;
+    });
+    return this.runner.start({ scenario, library, environment: this.projects.environmentFor(input.projectId), range });
   }
 
   /** Kroki ostatniego nagrania (po STOP). */

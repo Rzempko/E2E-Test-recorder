@@ -81,7 +81,10 @@ export function formatDuration(ms: number): string {
   return `${Number.isInteger(s) ? s : s.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} s`;
 }
 
-export function describeStep(step: Step): string {
+/** Nazwa scenariusza po identyfikatorze (opis kroku „Wykonaj scenariusz”). */
+export type ScenarioNameOf = (scenarioId: string) => string | undefined;
+
+export function describeStep(step: Step, scenarioName?: ScenarioNameOf): string {
   switch (step.type) {
     case 'navigate':
       return `Przejdź do ${step.url}`;
@@ -113,6 +116,9 @@ export function describeStep(step: Step): string {
     }
     case 'closePage':
       return 'Zamknij kartę';
+    case 'runScenario':
+      if (!step.scenarioId) return 'Wykonaj scenariusz (nie wybrano)';
+      return `Wykonaj scenariusz ${q(scenarioName?.(step.scenarioId) ?? step.scenarioId)}`;
     case 'wait':
       return `Czekaj ${formatDuration(step.durationMs)}`;
     case 'waitForLoad':
@@ -154,6 +160,7 @@ export const STEP_TYPE_LABELS: Record<Step['type'], string> = {
   hover: 'Najedź kursorem',
   waitFor: 'Poczekaj na element',
   closePage: 'Zamknij kartę',
+  runScenario: 'Wykonaj scenariusz',
   wait: 'Czekaj (stały czas)',
   waitForLoad: 'Poczekaj na załadowanie strony',
   waitForUrl: 'Poczekaj na adres strony',

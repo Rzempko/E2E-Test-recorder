@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { BrowserContext, ConsoleMessage, Locator as PwLocator, Page } from 'playwright';
 import { describeStep, describeLocatorShort } from '../shared/describe';
-import type { ConsoleEntry, RunStatus, StepResult } from '../shared/run';
-import { ScenarioSchema, type Scenario, type Step, type Target, type TextValue } from '../shared/scenario.schema';
+import type { ChildStepResult, ConsoleEntry, RunStatus, StepResult } from '../shared/run';
+import { ScenarioSchema, type Scenario, type Step, type StepOf, type Target, type TextValue } from '../shared/scenario.schema';
+import { MAX_CALL_DEPTH, MAX_EXPANDED_STEPS, stepPathLabel } from '../shared/scenarioRefs';
 import { resolveScenarioUrl } from '../shared/scenarioUrl';
 import { toValidationIssues } from '../shared/validation';
 import { compileRegex, matchUrl, runAssertion, type AssertionStep } from './AssertionEngine';
@@ -50,6 +51,11 @@ export interface RunnerOptions {
   /** Karta, w której zaczyna się scenariusz (alias „main”). */
   page: Page;
   scenario: Scenario;
+  /**
+   * Scenariusze, które mogą być wykonane krokiem „Wykonaj scenariusz”
+   * (zwykle pozostałe scenariusze projektu).
+   */
+  library?: Scenario[];
   environment: RunEnvironment;
   /** Katalog na zrzuty ekranu tego przebiegu (tworzony przy pierwszym zrzucie). */
   artifactsDir: string;
@@ -104,16 +110,89 @@ export function inRange(index: number, range: RunnerOptions['range']): boolean {
   return !range || (index >= range.from && index <= range.to);
 }
 
-export function preflight(scenario: unknown, environment: RunEnvironment, range?: RunnerOptions['range']): string[] {
+/** Krok po rozwinięciu wywołań innych scenariuszy (przejście w głąb). */
+export interface ExpandedStep {
+  step: Step;
+  /** Indeksy od kroku najwyższego poziomu, np. [2, 0] = krok 3.1. */
+  path: number[];
+  /** Scenariusz zawierający krok. */
+  owner: Scenario;
+  /** Krok zostanie wykonany (nie jest wyłączony, mieści się w zakresie, nadrzędne wywołanie też). */
+  active: boolean;
+}
+
+/**
+ * Rozwija kroki „Wykonaj scenariusz” w płaską listę (przejście w głąb).
+ * Problemy (brak scenariusza, pętla, zbyt głębokie zagnieżdżenie) są
+ * zwracane osobno; w takim miejscu rozwijanie się zatrzymuje.
+ */
+export function expandScenario(
+  scenario: Scenario,
+  library: ReadonlyMap<string, Scenario>,
+  range?: RunnerOptions['range'],
+): { steps: ExpandedStep[]; problems: string[] } {
+  const steps: ExpandedStep[] = [];
+  const problems: string[] = [];
+  let overflow = false;
+  const visit = (owner: Scenario, prefix: number[], chain: string[], parentActive: boolean) => {
+    for (const [i, step] of owner.steps.entries()) {
+      if (steps.length >= MAX_EXPANDED_STEPS) {
+        overflow = true;
+        return;
+      }
+      const path = [...prefix, i];
+      const active = parentActive && !step.disabled && (prefix.length > 0 || inRange(i, range));
+      steps.push({ step, path, owner, active });
+      if (step.type !== 'runScenario' || !step.scenarioId) continue;
+      const label = `Krok ${stepPathLabel(path)}`;
+      const target = step.scenarioId === scenario.id ? scenario : library.get(step.scenarioId);
+      if (!target) {
+        if (active) problems.push(`${label}: scenariusz „${step.scenarioId}” nie istnieje w projekcie.`);
+        continue;
+      }
+      if (chain.includes(target.id)) {
+        if (active) problems.push(`${label}: wywołanie scenariusza „${target.name}” tworzy pętlę.`);
+        continue;
+      }
+      if (path.length > MAX_CALL_DEPTH) {
+        if (active) problems.push(`${label}: zbyt głębokie zagnieżdżenie wywołań scenariuszy (maks. ${MAX_CALL_DEPTH}).`);
+        continue;
+      }
+      visit(target, path, [...chain, target.id], active);
+    }
+  };
+  visit(scenario, [], [scenario.id], true);
+  if (overflow) problems.push(`Po rozwinięciu wywołań scenariusz ma ponad ${MAX_EXPANDED_STEPS} kroków.`);
+  return { steps, problems };
+}
+
+function libraryMap(scenario: Scenario, library: readonly Scenario[] = []): Map<string, Scenario> {
+  const map = new Map(library.map((s) => [s.id, s]));
+  map.set(scenario.id, scenario);
+  return map;
+}
+
+export function preflight(
+  scenario: unknown,
+  environment: RunEnvironment,
+  range?: RunnerOptions['range'],
+  library: readonly Scenario[] = [],
+): string[] {
   const parsed = ScenarioSchema.safeParse(scenario);
   if (!parsed.success) {
     return toValidationIssues(parsed.error).map((i) => `Scenariusz jest niepoprawny: ${i.message}`);
   }
   const s = parsed.data;
   const problems: string[] = [];
-  const active = s.steps.map((step, index) => ({ step, index })).filter(({ step, index }) => !step.disabled && inRange(index, range));
+  const expansion = expandScenario(s, libraryMap(s, library), range);
+  const topActive = expansion.steps.filter((e) => e.path.length === 1 && e.active);
+  if (topActive.length === 0) problems.push('Scenariusz nie zawiera żadnych aktywnych kroków.');
+  problems.push(...expansion.problems);
 
-  if (active.length === 0) problems.push('Scenariusz nie zawiera żadnych aktywnych kroków.');
+  // Kroki faktycznie wykonywane (bez samych wywołań – te tylko grupują).
+  const active = expansion.steps
+    .filter((e) => e.active && e.step.type !== 'runScenario')
+    .map((e) => ({ step: e.step, label: stepPathLabel(e.path) }));
 
   if (!environment.baseUrl) {
     const relative = active.filter(
@@ -123,7 +202,7 @@ export function preflight(scenario: unknown, environment: RunEnvironment, range?
     );
     if (relative.length > 0) {
       problems.push(
-        `Kroki ${relative.map((r) => r.index + 1).join(', ')} używają adresów względnych – przypisz scenariuszowi środowisko testowe z adresem bazowym.`,
+        `Kroki ${relative.map((r) => r.label).join(', ')} używają adresów względnych – przypisz scenariuszowi środowisko testowe z adresem bazowym.`,
       );
     }
   }
@@ -134,20 +213,20 @@ export function preflight(scenario: unknown, environment: RunEnvironment, range?
     problems.push(`Brak lokalnych sekretów: ${missing.join(', ')}. Ustaw je w Ustawieniach → Sekrety.`);
   }
 
-  for (const { step, index } of active) {
+  for (const { step, label } of active) {
     if (step.type === 'upload' && step.files.length > 0) {
       if (!environment.filesDir) {
-        problems.push(`Krok ${index + 1} załącza pliki – ustaw katalog plików testowych w środowisku.`);
+        problems.push(`Krok ${label} załącza pliki – ustaw katalog plików testowych w środowisku.`);
         continue;
       }
       for (const name of step.files) {
         try {
           const path = uploadPath(environment.filesDir, name);
           if (!existsSync(path) || !statSync(path).isFile()) {
-            problems.push(`Krok ${index + 1}: brak pliku „${name}” w katalogu ${environment.filesDir}.`);
+            problems.push(`Krok ${label}: brak pliku „${name}” w katalogu ${environment.filesDir}.`);
           }
         } catch (error) {
-          problems.push(`Krok ${index + 1}: ${(error as Error).message}`);
+          problems.push(`Krok ${label}: ${(error as Error).message}`);
         }
       }
     }
@@ -161,7 +240,7 @@ export function preflight(scenario: unknown, environment: RunEnvironment, range?
       try {
         compileRegex(pattern);
       } catch (error) {
-        problems.push(`Krok ${index + 1}: ${(error as Error).message}`);
+        problems.push(`Krok ${label}: ${(error as Error).message}`);
       }
     }
   }
@@ -181,8 +260,16 @@ function mayTargetAbsentElement(step: Step): boolean {
   );
 }
 
+/** Błąd kroku wewnątrz wywołanego scenariusza – komunikat zawiera już numer kroku i nazwę scenariusza. */
+class CallFailure extends StepFailure {}
+
 export class Runner {
   private readonly options: RunnerOptions;
+  private readonly library: Map<string, Scenario>;
+  /** Wyniki kroków zagnieżdżonych po numerze („3.2”). */
+  private readonly children = new Map<string, ChildStepResult>();
+  /** Krok (także zagnieżdżony), który zakończył się błędem – do zrzutu ekranu. */
+  private failedStep: Step | null = null;
   private readonly pages = new Map<string, Page>();
   private readonly ownPages = new Set<Page>();
   private readonly console: ConsoleEntry[] = [];
@@ -194,6 +281,7 @@ export class Runner {
 
   constructor(options: RunnerOptions) {
     this.options = options;
+    this.library = libraryMap(options.scenario, options.library);
     this.stepTimeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
     this.navigationTimeout = options.navigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS;
   }
@@ -203,27 +291,59 @@ export class Runner {
   }
 
   private progress(current: number | null): void {
-    this.options.onProgress?.(this.steps.map((s) => ({ ...s, warnings: [...s.warnings] })), current);
+    this.options.onProgress?.(
+      this.steps.map((s) => ({
+        ...s,
+        warnings: [...s.warnings],
+        ...(s.children ? { children: s.children.map((c) => ({ ...c, warnings: [...c.warnings] })) } : {}),
+      })),
+      current,
+    );
   }
 
   async run(): Promise<RunOutcome> {
     const started = Date.now();
     const startedAt = new Date(started).toISOString();
     const { scenario, environment } = this.options;
+    const range = this.options.range;
+    const nameOf = (id: string) => this.library.get(id)?.name;
+    const expansion = expandScenario(scenario, this.library, range);
     this.steps = scenario.steps.map((step, index) => ({
       index,
       stepId: step.id,
       type: step.type,
-      description: step.description?.trim() || describeStep(step),
+      description: step.description?.trim() || describeStep(step, nameOf),
       status: 'pending',
       message: null,
       screenshot: null,
       durationMs: null,
       warnings: [],
+      ...(step.type === 'runScenario' ? { children: [] } : {}),
     }));
+    for (const e of expansion.steps) {
+      if (e.path.length < 2) continue;
+      const child: ChildStepResult = {
+        path: stepPathLabel(e.path),
+        depth: e.path.length - 1,
+        stepId: e.step.id,
+        type: e.step.type,
+        description: e.step.description?.trim() || describeStep(e.step, nameOf),
+        status: e.active ? 'pending' : 'skipped',
+        message: e.active ? null : e.step.disabled ? 'Krok wyłączony.' : null,
+        durationMs: null,
+        warnings: [],
+      };
+      this.steps[e.path[0]!]!.children?.push(child);
+      this.children.set(child.path, child);
+    }
 
     const finish = (status: RunOutcome['status'], error: string | null): RunOutcome => {
-      for (const s of this.steps) if (s.status === 'pending' || s.status === 'running') s.status = 'notRun';
+      for (const s of this.steps) {
+        if (s.status === 'pending' || s.status === 'running') s.status = 'notRun';
+        for (const c of s.children ?? []) {
+          if (c.status === 'pending' || c.status === 'running') c.status = s.status === 'skipped' ? 'skipped' : 'notRun';
+        }
+      }
       this.cleanup(status === 'passed');
       this.progress(null);
       const finishedAt = Date.now();
@@ -238,11 +358,11 @@ export class Runner {
       };
     };
 
-    const range = this.options.range;
-    const problems = preflight(scenario, environment, range);
+    const problems = preflight(scenario, environment, range, [...this.library.values()]);
     if (problems.length > 0) return finish('error', problems.join('\n'));
 
-    for (const name of secretsUsed(scenario)) {
+    const executed: Scenario = { ...scenario, steps: expansion.steps.map((e) => e.step) };
+    for (const name of secretsUsed(executed)) {
       const value = environment.secret(name);
       if (value !== undefined) this.secretValues.push(value);
     }
@@ -265,7 +385,8 @@ export class Runner {
       this.progress(index);
       const stepStart = Date.now();
       try {
-        await this.executeStep(step, result);
+        if (step.type === 'runScenario') await this.runCall(step, [index]);
+        else await this.executeStep(step, result);
         result.status = 'passed';
       } catch (error) {
         result.durationMs = Date.now() - stepStart;
@@ -275,8 +396,8 @@ export class Runner {
         }
         result.status = 'failed';
         result.message = redact(describePlaywrightError(error, this.timeoutFor(step)), this.secretValues);
-        result.screenshot = await this.screenshot(step, index);
-        return finish('failed', `Krok ${index + 1}: ${result.message}`);
+        result.screenshot = await this.screenshot(this.failedStep ?? step, index);
+        return finish('failed', error instanceof CallFailure ? result.message : `Krok ${index + 1}: ${result.message}`);
       }
       result.durationMs = Date.now() - stepStart;
       this.progress(index);
@@ -361,7 +482,7 @@ export class Runner {
    * któregokolwiek z nich; główny ma pierwszeństwo, zapasowy jest używany
    * tylko, gdy wskazuje dokładnie jeden element (z ostrzeżeniem w raporcie).
    */
-  private async locate(page: Page, step: Step, target: Target, result: StepResult): Promise<PwLocator> {
+  private async locate(page: Page, step: Step, target: Target, result: { warnings: string[] }): Promise<PwLocator> {
     const primary = targetLocator(page, target);
     const alternatives = target.alternatives ?? [];
     if (alternatives.length === 0 || mayTargetAbsentElement(step)) return primary;
@@ -392,7 +513,48 @@ export class Runner {
 
   // ------------------------------------------------------------------ kroki
 
-  private async executeStep(step: Step, result: StepResult): Promise<void> {
+  /**
+   * Wykonuje kroki wywołanego scenariusza. Kontrola wstępna sprawdziła już,
+   * że scenariusz istnieje i nie tworzy pętli.
+   */
+  private async runCall(step: StepOf<'runScenario'>, path: number[]): Promise<void> {
+    const target = this.library.get(step.scenarioId);
+    if (!target) throw new StepFailure(`Scenariusz „${step.scenarioId}” nie istnieje w projekcie.`);
+    for (const [i, sub] of target.steps.entries()) {
+      const subPath = [...path, i];
+      const label = stepPathLabel(subPath);
+      const child = this.children.get(label);
+      if (!child) throw new StepFailure(`Krok ${label}: brak w planie przebiegu.`);
+      if (sub.disabled) continue;
+      throwIfAborted(this.signal);
+      child.status = 'running';
+      this.progress(path[0]!);
+      const started = Date.now();
+      try {
+        if (sub.type === 'runScenario') await this.runCall(sub, subPath);
+        else await this.executeStep(sub, child);
+      } catch (error) {
+        child.durationMs = Date.now() - started;
+        if (error instanceof RunAborted) {
+          child.status = 'notRun';
+          throw error;
+        }
+        child.status = 'failed';
+        if (error instanceof CallFailure) {
+          child.message = error.message;
+          throw error;
+        }
+        this.failedStep = sub;
+        child.message = redact(describePlaywrightError(error, this.timeoutFor(sub)), this.secretValues);
+        throw new CallFailure(`Krok ${label} (scenariusz „${target.name}”): ${child.message}`, { cause: error });
+      }
+      child.durationMs = Date.now() - started;
+      child.status = 'passed';
+      this.progress(path[0]!);
+    }
+  }
+
+  private async executeStep(step: Step, result: { warnings: string[] }): Promise<void> {
     throwIfAborted(this.signal);
     const page = this.pageFor(step);
     const timeout = this.timeoutFor(step);
@@ -463,6 +625,8 @@ export class Runner {
         this.pages.delete(alias);
         return;
       }
+      case 'runScenario':
+        throw new StepFailure('Krok „Wykonaj scenariusz” jest wykonywany osobno.');
       case 'wait':
         await run(new Promise<void>((resolveWait) => setTimeout(resolveWait, step.durationMs)));
         return;

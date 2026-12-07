@@ -49,11 +49,11 @@ const SCENARIO_ICON: Record<ScenarioRunState['status'], string> = {
   error: '!',
 };
 
-export function stepKind(step: Step): 'assert' | 'wait' | 'action' {
-  return isAssertion(step) ? 'assert' : isWait(step) ? 'wait' : 'action';
+export function stepKind(step: Step): 'assert' | 'wait' | 'action' | 'call' {
+  return isAssertion(step) ? 'assert' : isWait(step) ? 'wait' : step.type === 'runScenario' ? 'call' : 'action';
 }
 
-export const KIND_ICON = { assert: '🔍', wait: '⏱', action: '▸' } as const;
+export const KIND_ICON = { assert: '🔍', wait: '⏱', action: '▸', call: '↪' } as const;
 
 type Row =
   | { kind: 'project' }
@@ -89,10 +89,14 @@ export function ProjectTree({ store, issues, runs, recording, filterRef, onComma
   }, [selection.scenarioId, selection.stepId]);
 
   const q = query.trim().toLowerCase();
+  const nameOf = useMemo(() => {
+    const names = new Map(project.scenarios.map((s) => [s.id, s.name]));
+    return (id: string) => names.get(id);
+  }, [project.scenarios]);
   const rows = useMemo(() => {
     const out: Row[] = [{ kind: 'project' }];
     for (const scenario of project.scenarios) {
-      const descriptions = scenario.steps.map((s) => (s.description?.trim() || describeStep(s)).toLowerCase());
+      const descriptions = scenario.steps.map((s) => (s.description?.trim() || describeStep(s, nameOf)).toLowerCase());
       const nameHit = !q || scenario.name.toLowerCase().includes(q);
       const stepHits = q ? scenario.steps.filter((_, i) => descriptions[i]!.includes(q)) : [];
       if (!nameHit && stepHits.length === 0) continue;
@@ -104,17 +108,17 @@ export function ProjectTree({ store, issues, runs, recording, filterRef, onComma
       if (pending && pending.afterStepId === null && scenario.steps.length === 0) pushRecorded();
       let lastAction: Step | null = null;
       scenario.steps.forEach((step, index) => {
+        const kind = stepKind(step);
         if (!q || nameHit || descriptions[index]!.includes(q)) {
-          const kind = stepKind(step);
           // Weryfikacje i oczekiwania po akcji są wcięte – „w tym kroku powinno być…”.
-          out.push({ kind: 'step', scenario, step, index, nested: kind !== 'action' && lastAction !== null });
+          out.push({ kind: 'step', scenario, step, index, nested: (kind === 'assert' || kind === 'wait') && lastAction !== null });
         }
-        if (stepKind(step) === 'action') lastAction = step;
+        if (kind === 'action' || kind === 'call') lastAction = step;
         if (pending && (pending.afterStepId === step.id || (pending.afterStepId === null && index === scenario.steps.length - 1))) pushRecorded();
       });
     }
     return out;
-  }, [project.scenarios, collapsed, q, recording]);
+  }, [project.scenarios, collapsed, q, recording, nameOf]);
 
   const isSelected = (row: Row): boolean => {
     if (row.kind === 'project') return selection.scenarioId === null;
@@ -413,11 +417,15 @@ export function ProjectTree({ store, issues, runs, recording, filterRef, onComma
           setDrop(null);
         }}
         onClick={() => select({ scenarioId: scenario.id, stepId: step.id })}
-        title={stepIssues?.join('\n')}
+        onDoubleClick={() => {
+          // Dwuklik na „Wykonaj scenariusz” przechodzi do wywoływanego scenariusza.
+          if (step.type === 'runScenario' && nameOf(step.scenarioId) !== undefined) select({ scenarioId: step.scenarioId, stepId: null });
+        }}
+        title={stepIssues?.join('\n') ?? (step.type === 'runScenario' ? 'Dwuklik: przejdź do scenariusza' : undefined)}
       >
         <span className="tree-no">{index + 1}</span>
         <span className={`tree-kind kind-${kind}`}>{KIND_ICON[kind]}</span>
-        <span className="tree-label">{step.description?.trim() || describeStep(step)}</span>
+        <span className="tree-label">{step.description?.trim() || describeStep(step, nameOf)}</span>
         {step.page ? <span className="tag">{step.page}</span> : null}
         {stepIssues ? <span className="tree-flag">!</span> : null}
         {status && status !== 'pending' ? <span className={`tree-status step-${status}`}>{STATUS_ICON[status]}</span> : null}
