@@ -107,7 +107,11 @@ export function describeStep(step: Step, scenarioName?: ScenarioNameOf): string 
     case 'uncheck':
       return `Odznacz ${describeTarget(step.target)}`;
     case 'upload':
-      return step.files.length ? `Załącz ${step.files.join(', ')} w ${describeTarget(step.target)}` : `Usuń pliki z ${describeTarget(step.target)}`;
+      return step.fileIds?.length
+        ? `Załącz ${step.fileIds.length === 1 ? 'plik' : `${step.fileIds.length} pliki`} w ${describeTarget(step.target)}`
+        : step.files.length
+          ? `Załącz ${step.files.join(', ')} w ${describeTarget(step.target)}`
+          : `Usuń pliki z ${describeTarget(step.target)}`;
     case 'hover':
       return `Najedź na ${describeTarget(step.target)}`;
     case 'waitFor': {

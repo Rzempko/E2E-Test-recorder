@@ -167,6 +167,12 @@ export function App() {
 
   const error = useCallback((e: unknown) => setNotice({ tone: 'error', text: messageOf(e) }), []);
 
+  const recordedFileIds = recorder.steps.flatMap(({ step }) => step.type === 'upload' ? step.fileIds ?? [] : []).join(',');
+  useEffect(() => {
+    if (!recordedFileIds) return;
+    void call('files:list').then(lookups.setFiles).catch(error);
+  }, [recordedFileIds, lookups.setFiles, error]);
+
   useEffect(() => localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)), [layout]);
 
   // ------------------------------------------------------------ walidacja
@@ -892,6 +898,7 @@ export function App() {
                   store={store}
                   issues={issues}
                   secrets={lookups.secrets.map((s) => s.name)}
+                  files={lookups.files}
                   environments={lookups.environments}
                   projectEnvId={projectEnvId}
                   onProjectEnv={changeEnvironment}
@@ -930,7 +937,7 @@ export function App() {
       {panel === 'settings' ? (
         <Modal title="Ustawienia" full onClose={() => setPanel(null)}>
           <div className="fullpage">
-            <SettingsPage />
+            <SettingsPage onFilesChange={lookups.setFiles} />
           </div>
         </Modal>
       ) : null}

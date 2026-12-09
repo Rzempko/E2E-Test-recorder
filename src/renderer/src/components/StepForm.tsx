@@ -1,5 +1,5 @@
 import type { MatchMode, Modifier, Step, StepOf, TextValue } from '../../../shared/scenario.schema';
-import type { PickedElement } from '../../../shared/types';
+import type { PickedElement, StoredFileInfo } from '../../../shared/types';
 import { CheckboxInput, FormRow, NumberInput, SelectInput, TextInput } from './forms';
 import { TargetEditor } from './TargetEditor';
 
@@ -112,12 +112,14 @@ export function StepForm({
   step,
   onChange,
   secrets,
+  files = [],
   scenarios = [],
   onOpenScenario,
 }: {
   step: Step;
   onChange: (s: Step) => void;
   secrets: string[];
+  files?: StoredFileInfo[];
   /** Scenariusze do wyboru w kroku „Wykonaj scenariusz” (bez bieżącego). */
   scenarios?: CallableScenario[];
   onOpenScenario?: (id: string) => void;
@@ -277,12 +279,47 @@ export function StepForm({
       ) : null}
 
       {step.type === 'upload' ? (
-        <TextInput
-          label="Pliki"
-          value={step.files.join(', ')}
-          hint="Nazwy plików z katalogu plików testowych środowiska, oddzielone przecinkami."
-          onChange={(v) => set<StepOf<'upload'>>({ files: v.split(',').map((f) => f.trim()).filter(Boolean) })}
-        />
+        <FormRow label="Pliki" hint="Zaznacz pliki zapisane lokalnie w FileStore. W scenariuszu zapisywane są wyłącznie ich identyfikatory.">
+          {() => (
+            <div className="list-editor">
+              {files.length ? files.map((file) => (
+                <label key={file.id} className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={step.fileIds?.includes(file.id) ?? false}
+                    disabled={!step.fileIds?.includes(file.id) && (step.fileIds?.length ?? 0) >= 20}
+                    onChange={(e) => {
+                      const validFileIds = (step.fileIds ?? []).filter((id) => files.some((stored) => stored.id === id));
+                      const fileIds = e.target.checked
+                        ? [...validFileIds, file.id]
+                        : validFileIds.filter((id) => id !== file.id);
+                      set<StepOf<'upload'>>({ fileIds, files: step.files });
+                    }}
+                  />
+                  {file.name} ({Math.ceil(file.size / 1024)} KB)
+                </label>
+              )) : <span className="muted">Brak plików. Dodaj je w Ustawienia → FileStore.</span>}
+              {(step.fileIds ?? []).filter((id) => !files.some((file) => file.id === id)).map((id) => (
+                <label key={id} className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked
+                    onChange={() => set<StepOf<'upload'>>({ fileIds: (step.fileIds ?? []).filter((fileId) => fileId !== id), files: step.files })}
+                  />
+                  Brak w FileStore ({id})
+                </label>
+              ))}
+              {step.files.length ? (
+                <TextInput
+                  label="Starsze kroki: nazwy z katalogu środowiska"
+                  value={step.files.join(', ')}
+                  hint="Pliki zarejestrowane przed wprowadzeniem biblioteki aplikacji."
+                  onChange={(v) => set<StepOf<'upload'>>({ files: v.split(',').map((f) => f.trim()).filter(Boolean), fileIds: [] })}
+                />
+              ) : null}
+            </div>
+          )}
+        </FormRow>
       ) : null}
 
       {step.type === 'waitFor' ? (

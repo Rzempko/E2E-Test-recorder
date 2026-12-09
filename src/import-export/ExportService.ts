@@ -70,6 +70,9 @@ export function exportWarnings(scenarios: Scenario[]): string[] {
       if (literal && TOKEN_LIKE.some((re) => re.test(literal.trim()))) {
         warnings.push(`${where}: wartość wygląda na token lub klucz – rozważ zastąpienie jej sekretem.`);
       }
+      if (step.type === 'upload' && step.fileIds?.length) {
+        warnings.push(`${where}: pliki z lokalnej biblioteki nie są eksportowane; po imporcie przypisz je ponownie na tym komputerze.`);
+      }
     });
   }
   return warnings;

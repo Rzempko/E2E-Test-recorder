@@ -9,6 +9,7 @@ import type {
   ScenarioSummarySchema,
   ScenarioDetailSchema,
   SecretInfoSchema,
+  StoredFileInfoSchema,
   PickedElementSchema,
 } from './ipc.schema';
 
@@ -21,4 +22,5 @@ export type ConfigInfo = z.infer<typeof ConfigInfoSchema>;
 export type ScenarioSummary = z.infer<typeof ScenarioSummarySchema>;
 export type ScenarioDetail = z.infer<typeof ScenarioDetailSchema>;
 export type SecretInfo = z.infer<typeof SecretInfoSchema>;
+export type StoredFileInfo = z.infer<typeof StoredFileInfoSchema>;
 export type PickedElement = z.infer<typeof PickedElementSchema>;

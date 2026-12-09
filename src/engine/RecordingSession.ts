@@ -18,10 +18,14 @@ export class RecordingSession {
   readonly selectors = new SelectorEngine();
   readonly recorder: Recorder<Page, ElementRef>;
 
-  constructor(log: (message: string) => void = () => undefined) {
+  constructor(
+    log: (message: string) => void = () => undefined,
+    storeUpload?: (file: { name: string; mimeType: string; data: string }) => Promise<string>,
+  ) {
     this.collector = new EventCollector(log);
     this.recorder = new Recorder<Page, ElementRef>({
       resolver: { resolve: (ref, candidates) => this.selectors.resolveRecorded(ref, candidates) },
+      ...(storeUpload ? { storeUpload } : {}),
       log,
     });
     this.collector.onEvent((event) => this.forward(event));

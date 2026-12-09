@@ -27,11 +27,18 @@ const InPageEventSchema = z.object({
   secretName: z.string().max(64).optional(),
   options: z.array(z.object({ value: z.string().max(1000), label: z.string().max(1000) })).max(100).optional(),
   checked: z.boolean().optional(),
-  files: z.array(z.string().max(255)).max(20).optional(),
+  files: z.array(z.union([
+    z.string().max(255),
+    z.strictObject({ name: z.string().min(1).max(255), mimeType: z.string().max(255), data: z.string().max(35_000_000) }),
+  ])).max(20).optional(),
+  uploadError: z.string().max(2000).optional(),
   pressKey: z.string().max(40).optional(),
   button: z.number().int().optional(),
   modifiers: z.array(z.string().max(16)).max(5).optional(),
   at: z.number(),
+}).superRefine((event, ctx) => {
+  const encodedBytes = (event.files ?? []).reduce((total, file) => total + (typeof file === 'string' ? 0 : file.data.length), 0);
+  if (encodedBytes > 35_000_000) ctx.addIssue({ code: 'custom', message: 'Łączny rozmiar plików przekracza limit.' });
 }) satisfies z.ZodType<InPageEvent>;
 
 /** Źródło wywołania bindingu (typ nie jest eksportowany publicznie przez Playwright). */

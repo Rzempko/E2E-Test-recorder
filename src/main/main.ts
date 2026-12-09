@@ -1,7 +1,7 @@
 import '../shared/zodSetup';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type MessageBoxOptions } from 'electron';
 import { version as APP_VERSION } from '../../package.json';
@@ -26,6 +26,7 @@ import { exportWarnings } from '../import-export/ExportService';
 import { createIpcDispatcher, registerIpcHandlers, type IpcHandlerMap } from './IpcHandlers';
 import { Logger } from './Logger';
 import type { SecretCodec } from './SessionManager';
+import { MAX_STORED_FILE_BYTES } from './FileStore';
 
 // ---------------------------------------------------------------------------
 // Katalog konfiguracji – ustalany przed czymkolwiek innym
@@ -513,6 +514,24 @@ const handlers: IpcHandlerMap = {
   'secrets:delete': async ({ name }) => {
     services.secrets.delete(name);
     return services.secrets.list();
+  },
+  'files:list': async () => services.files.list(),
+  'files:add': async () => {
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, { title: 'Dodaj pliki do biblioteki', properties: ['openFile', 'multiSelections'] })
+      : await dialog.showOpenDialog({ title: 'Dodaj pliki do biblioteki', properties: ['openFile', 'multiSelections'] });
+    if (result.canceled) return services.files.list();
+    for (const filePath of result.filePaths) {
+      if (statSync(filePath).size > MAX_STORED_FILE_BYTES) throw new AppError('VALIDATION', `Plik „${basename(filePath)}” przekracza limit 25 MB.`);
+    }
+    for (const filePath of result.filePaths) {
+      services.files.add(basename(filePath), 'application/octet-stream', readFileSync(filePath).toString('base64'));
+    }
+    return services.files.list();
+  },
+  'files:delete': async ({ id }) => {
+    services.files.delete(id);
+    return services.files.list();
   },
 
   // ------------------------------------------------------------ wskazywanie elementów

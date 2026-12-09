@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { defaultStep, secretsUsed } from '../../../engine/ScenarioEngine';
 import { describeStep, STEP_TYPE_LABELS } from '../../../shared/describe';
 import type { Environment } from '../../../shared/environment';
+import type { StoredFileInfo } from '../../../shared/types';
 import type { MenuCommand } from '../../../shared/menu';
 import { stepsLabel } from '../../../shared/plural';
 import { RUN_STATUS_LABELS, STEP_STATUS_LABELS, type RunDetail } from '../../../shared/run';
@@ -31,6 +32,7 @@ export interface PropertiesPanelProps {
   store: ProjectStore;
   issues: Map<string, ScenarioIssues>;
   secrets: string[];
+  files: StoredFileInfo[];
   environments: Environment[];
   projectEnvId: string | null;
   onProjectEnv(id: string | null): void;
@@ -247,6 +249,8 @@ function ScenarioProperties(props: PropertiesPanelProps & { scenario: Scenario }
   const nameRef = useRef<HTMLInputElement>(null);
   const problems = issuesFor(scenario.id, issues);
   const missing = secretsUsed(scenario).filter((n) => !secrets.includes(n));
+  const requiredFileIds = [...new Set(scenario.steps.flatMap((s) => s.type === 'upload' ? s.fileIds ?? [] : []))];
+  const missingFiles = requiredFileIds.filter((id) => !props.files.some((file) => file.id === id));
   const run = runDetails.get(scenario.id);
   const relative = scenario.steps.some((s) => (s.type === 'navigate' && !/^https?:\/\//i.test(s.url)) || false);
 
@@ -322,6 +326,11 @@ function ScenarioProperties(props: PropertiesPanelProps & { scenario: Scenario }
       {missing.length ? (
         <Alert tone="warn">
           Brakuje lokalnych sekretów: <span className="mono">{missing.join(', ')}</span>. Ustaw je w Ustawieniach → Sekrety.
+        </Alert>
+      ) : null}
+      {missingFiles.length ? (
+        <Alert tone="warn">
+          Brakuje plików w lokalnym FileStore: <span className="mono">{missingFiles.join(', ')}</span>. Dodaj je w Ustawieniach → FileStore.
         </Alert>
       ) : null}
       {relative && !projectEnvId ? (
@@ -436,6 +445,7 @@ function StepProperties(props: PropertiesPanelProps & { scenario: Scenario; step
         key={step.id}
         step={step}
         secrets={secrets}
+        files={props.files}
         scenarios={callable}
         onOpenScenario={(id) => store.select({ scenarioId: id, stepId: null })}
         onChange={(s) => replace(s, 'form')}

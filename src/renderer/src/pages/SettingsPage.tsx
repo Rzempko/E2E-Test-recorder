@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { ConfigInfo } from '../../../shared/types';
+import type { ConfigInfo, StoredFileInfo } from '../../../shared/types';
 import { call } from '../api';
 import { Alert, Card, Field, PageHeader } from '../components/ui';
 import { EnvironmentsCard } from '../components/EnvironmentsCard';
 import { SecretsCard } from '../components/SecretsCard';
+import { FilesCard } from '../components/FilesCard';
 import { SessionCard } from '../components/SessionCard';
 import { useAction } from '../hooks/useAction';
 import { useLookups } from '../hooks/useLookups';
 import { pl } from '../i18n/pl';
 
-export function SettingsPage() {
+export function SettingsPage({ onFilesChange }: { onFilesChange?: (files: StoredFileInfo[]) => void } = {}) {
   const [config, setConfig] = useState<ConfigInfo | null>(null);
   const action = useAction();
   const lookups = useLookups();
@@ -42,6 +43,7 @@ export function SettingsPage() {
       <SessionCard />
       <EnvironmentsCard environments={lookups.environments} onChange={() => void lookups.refresh()} />
       <SecretsCard secrets={lookups.secrets} onChange={lookups.setSecrets} />
+      <FilesCard files={lookups.files} onChange={(files) => { lookups.setFiles(files); onFilesChange?.(files); }} />
 
       {config ? (
         <>

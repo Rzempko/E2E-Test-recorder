@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { BrowserContext, ConsoleMessage, Locator as PwLocator, Page } from 'playwright';
 import { describeStep, describeLocatorShort } from '../shared/describe';
@@ -44,6 +44,8 @@ export interface RunEnvironment {
   filesDir?: string | null | undefined;
   /** Wartość sekretu (undefined = brak). */
   secret(name: string): string | undefined;
+  uploadFile?(id: string): { name: string; mimeType: string; buffer: Buffer } | undefined;
+  hasUploadFile?(id: string): boolean;
 }
 
 export interface RunnerOptions {
@@ -214,19 +216,23 @@ export function preflight(
   }
 
   for (const { step, label } of active) {
-    if (step.type === 'upload' && step.files.length > 0) {
-      if (!environment.filesDir) {
+    if (step.type === 'upload' && (step.fileIds?.length || step.files.length)) {
+      const missingFiles = (step.fileIds ?? []).filter(
+        (id) => !(environment.hasUploadFile?.(id) ?? (environment.uploadFile?.(id) !== undefined)),
+      );
+      if (missingFiles.length) problems.push(`Krok ${label}: brakuje plików w lokalnej bibliotece (${missingFiles.join(', ')}).`);
+      if (step.files.length > 0 && !environment.filesDir) {
         problems.push(`Krok ${label} załącza pliki – ustaw katalog plików testowych w środowisku.`);
-        continue;
-      }
-      for (const name of step.files) {
-        try {
-          const path = uploadPath(environment.filesDir, name);
-          if (!existsSync(path) || !statSync(path).isFile()) {
-            problems.push(`Krok ${label}: brak pliku „${name}” w katalogu ${environment.filesDir}.`);
+      } else if (step.files.length > 0) {
+        for (const name of step.files) {
+          try {
+            const path = uploadPath(environment.filesDir!, name);
+            if (!existsSync(path) || !statSync(path).isFile()) {
+              problems.push(`Krok ${label}: brak pliku „${name}” w katalogu ${environment.filesDir}.`);
+            }
+          } catch (error) {
+            problems.push(`Krok ${label}: ${(error as Error).message}`);
           }
-        } catch (error) {
-          problems.push(`Krok ${label}: ${(error as Error).message}`);
         }
       }
     }
@@ -608,8 +614,18 @@ export class Runner {
         return;
       case 'upload': {
         const dir = this.options.environment.filesDir;
-        if (step.files.length > 0 && !dir) throw new StepFailure('Nie ustawiono katalogu plików testowych.');
-        const files = step.files.map((name) => uploadPath(dir!, name));
+        const files = [
+          ...(step.fileIds ?? []).map((id) => {
+            const file = this.options.environment.uploadFile?.(id);
+            if (!file) throw new StepFailure(`Brak pliku ${id} w lokalnej bibliotece aplikacji.`);
+            return { name: file.name, mimeType: file.mimeType, buffer: file.buffer };
+          }),
+          ...step.files.map((name) => {
+            if (!dir) throw new StepFailure('Nie ustawiono katalogu plików testowych.');
+            const path = uploadPath(dir, name);
+            return { name, mimeType: 'application/octet-stream', buffer: readFileSync(path) };
+          }),
+        ];
         await run(el().setInputFiles(files, { timeout }));
         return;
       }

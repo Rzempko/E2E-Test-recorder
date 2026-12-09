@@ -35,6 +35,7 @@ export interface TargetResolver<R> {
 
 export interface RecorderOptions<R> {
   resolver: TargetResolver<R>;
+  storeUpload?: (file: { name: string; mimeType: string; data: string }) => Promise<string>;
   now?: () => number;
   log?: (message: string) => void;
 }
@@ -72,6 +73,7 @@ export type RecorderListener = (status: RecorderStatus) => void;
 
 export class Recorder<P extends object, R> {
   private readonly resolver: TargetResolver<R>;
+  private readonly storeUpload?: RecorderOptions<R>['storeUpload'];
   private readonly now: () => number;
   private readonly log: (message: string) => void;
   private state: RecorderState = 'idle';
@@ -88,6 +90,7 @@ export class Recorder<P extends object, R> {
 
   constructor(options: RecorderOptions<R>) {
     this.resolver = options.resolver;
+    this.storeUpload = options.storeUpload;
     this.now = options.now ?? Date.now;
     this.log = options.log ?? (() => undefined);
   }
@@ -325,15 +328,30 @@ export class Recorder<P extends object, R> {
       case 'upload': {
         await this.commitPending();
         const resolved = await this.resolver.resolve(ref, event.candidates);
-        const files = (event.files ?? []).map(sanitizeFileName).filter((f): f is string => f !== null);
+        const uploaded = event.files ?? [];
+        const fileIds: string[] = [];
         const warnings = [...resolved.warnings];
+        if (event.uploadError) warnings.push({ code: 'uploadReadFailed', message: event.uploadError });
+        if (this.storeUpload) {
+          for (const file of uploaded) {
+            if (typeof file === 'string') continue;
+            try {
+              fileIds.push(await this.storeUpload(file));
+            } catch (error) {
+              warnings.push({ code: 'uploadStoreFailed', message: error instanceof Error ? error.message : 'Nie udało się zapisać pliku w bibliotece.' });
+            }
+          }
+        }
+        const files = this.storeUpload
+          ? []
+          : uploaded.map((file) => sanitizeFileName(typeof file === 'string' ? file : file.name)).filter((f): f is string => f !== null);
         if (files.length > 0) {
           warnings.push({
             code: 'uploadFiles',
             message: `Przed odtworzeniem umieść pliki (${files.join(', ')}) w katalogu plików testowych środowiska.`,
           });
         }
-        this.pushStep(page, elementKey, { type: 'upload', target: resolved.target, files }, warnings);
+        this.pushStep(page, elementKey, { type: 'upload', target: resolved.target, files, ...(fileIds.length ? { fileIds } : {}) }, warnings);
         return;
       }
       case 'press': {

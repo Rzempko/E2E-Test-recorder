@@ -89,6 +89,18 @@ const SCHEMA_MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE run_steps ADD COLUMN children TEXT;
   `,
+  `
+  CREATE TABLE uploaded_files (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    codec TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX uploaded_files_name ON uploaded_files(name COLLATE NOCASE);
+  `,
 ];
 
 export class Database {

@@ -18,6 +18,7 @@ import { toValidationIssues } from '../shared/validation';
 import { exportPack, exportScenarioFile, exportWarnings, writeFileAtomic } from '../import-export/ExportService';
 import { RunService } from './RunService';
 import { SecretStore } from './SecretStore';
+import { FileStore } from './FileStore';
 import type { BrowserHost, BrowserLifecycleHooks } from './BrowserHost';
 import { SessionManager, type CookieStore, type SecretCodec } from './SessionManager';
 import type { BrowserContext } from 'playwright';
@@ -49,6 +50,7 @@ export class AppServices {
   readonly scenarios: ScenarioRepository;
   readonly environments: EnvironmentRepository;
   readonly secrets: SecretStore;
+  readonly files: FileStore;
   readonly session: SessionManager;
   readonly recording: RecordingSession;
   readonly browser: BrowserHost;
@@ -67,6 +69,7 @@ export class AppServices {
     this.scenarios = new ScenarioRepository(this.db);
     this.environments = new EnvironmentRepository(this.db);
     this.secrets = new SecretStore(this.db, options.codec);
+    this.files = new FileStore(this.db, options.codec);
     this.session = new SessionManager({
       configRoot: paths.root,
       profileDir: paths.browserProfile,
@@ -75,7 +78,7 @@ export class AppServices {
       log,
       ...(options.sessionStorage ?? {}),
     });
-    this.recording = new RecordingSession(log);
+    this.recording = new RecordingSession(log, async (file) => this.files.add(file.name, file.mimeType, file.data).id);
     const hooks: BrowserLifecycleHooks[] = [this.session, this.recording];
     this.browser = options.browser
       ? options.browser(hooks)
@@ -102,6 +105,8 @@ export class AppServices {
         return { context, page };
       },
       secret: (name) => this.secrets.get(name),
+      uploadFile: (id) => this.files.get(id),
+      hasUploadFile: (id) => this.files.has(id),
       assertCanStart: () => {
         if (this.recording.recorder.isActive()) {
           throw new AppError('RECORDER_BUSY', 'Zatrzymaj nagrywanie przed odtwarzaniem scenariusza.');

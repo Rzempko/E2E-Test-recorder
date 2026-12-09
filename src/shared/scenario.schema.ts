@@ -124,6 +124,7 @@ export const FileNameSchema = z
   .min(1)
   .max(255)
   .regex(/^(?!\.{1,2}$)[^/\\:*?"<>|\u0000-\u001f]+$/, 'Nazwa pliku nie może zawierać ścieżki ani znaków specjalnych');
+export const FileIdSchema = z.string().regex(/^file-[a-z0-9]{16}$/, 'Niepoprawny identyfikator pliku');
 
 const NavigateStep = z.strictObject({ ...stepBase, type: z.literal('navigate'), url: UrlSchema });
 const ClickStep = z.strictObject({
@@ -157,8 +158,8 @@ const UploadStep = z.strictObject({
   ...stepBase,
   type: z.literal('upload'),
   target: TargetSchema,
-  /** Nazwy plików względem katalogu plików testowych środowiska. */
   files: z.array(FileNameSchema).max(20),
+  fileIds: z.array(FileIdSchema).max(20).optional(),
 });
 const HoverStep = z.strictObject({ ...stepBase, type: z.literal('hover'), target: TargetSchema });
 const WaitForStep = z.strictObject({

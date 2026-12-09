@@ -9,6 +9,8 @@ export const StepWarningCodeSchema = z.enum([
   'popupNotLinked', // nie powiązano nowej karty z kliknięciem
   'sensitiveValue', // wartość wrażliwa zastąpiona sekretem
   'uploadFiles', // pliki muszą być w katalogu plików środowiska
+  'uploadStoreFailed',
+  'uploadReadFailed',
   'truncated', // wartość skrócona
 ]);
 

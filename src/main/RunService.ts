@@ -21,6 +21,8 @@ export interface RunServiceDeps {
   /** Kontekst i karta przeglądarki (uruchamia przeglądarkę, jeśli trzeba). */
   page(): Promise<{ context: BrowserContext; page: Page }>;
   secret(name: string): string | undefined;
+  uploadFile?(id: string): { name: string; mimeType: string; buffer: Buffer } | undefined;
+  hasUploadFile?(id: string): boolean;
   /** Wywoływane przed startem – np. sprawdzenie, czy nie trwa nagrywanie. */
   assertCanStart?(): void;
   stepTimeoutMs?: number;
@@ -132,7 +134,13 @@ export class RunService {
         page,
         scenario,
         library,
-        environment: { baseUrl, filesDir: environment?.filesDir ?? null, secret: (n) => this.deps.secret(n) },
+        environment: {
+          baseUrl,
+          filesDir: environment?.filesDir ?? null,
+          secret: (n) => this.deps.secret(n),
+          ...(this.deps.uploadFile ? { uploadFile: (id: string) => this.deps.uploadFile!(id) } : {}),
+          ...(this.deps.hasUploadFile ? { hasUploadFile: (id: string) => this.deps.hasUploadFile!(id) } : {}),
+        },
         artifactsDir: this.artifactsDir(run.id),
         signal: controller.signal,
         ...(range ? { range } : {}),

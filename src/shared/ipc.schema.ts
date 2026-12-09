@@ -77,6 +77,13 @@ export const ScenarioDetailSchema = z.object({
 });
 
 export const SecretInfoSchema = z.object({ name: z.string(), updatedAt: z.string() });
+export const StoredFileInfoSchema = z.object({
+  id: z.string().regex(/^file-[a-z0-9]{16}$/),
+  name: z.string(),
+  mimeType: z.string(),
+  size: z.number().int().nonnegative(),
+  updatedAt: z.string(),
+});
 
 export const PickedElementSchema = z.object({
   target: TargetSchema,
@@ -189,6 +196,9 @@ export const ipcContract = {
     response: z.array(SecretInfoSchema),
   },
   'secrets:delete': { request: z.strictObject({ name: SecretNameSchema }), response: z.array(SecretInfoSchema) },
+  'files:list': { request: NoPayload, response: z.array(StoredFileInfoSchema) },
+  'files:add': { request: NoPayload, response: z.array(StoredFileInfoSchema) },
+  'files:delete': { request: z.strictObject({ id: z.string().regex(/^file-[a-z0-9]{16}$/) }), response: z.array(StoredFileInfoSchema) },
   'picker:pick': { request: NoPayload, response: PickedElementSchema },
   'picker:cancel': { request: NoPayload, response: z.object({ cancelled: z.boolean() }) },
   'selector:test': { request: z.strictObject({ target: TargetSchema }), response: z.object({ count: z.number().int() }) },

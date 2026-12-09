@@ -39,7 +39,8 @@ export interface InPageEvent {
   secretName?: string;
   options?: { value: string; label: string }[];
   checked?: boolean;
-  files?: string[];
+  files?: Array<string | { name: string; mimeType: string; data: string }>;
+  uploadError?: string;
   pressKey?: string;
   button?: number;
   modifiers?: string[];
@@ -395,7 +396,17 @@ export function installRecorder(
           return;
         }
         if (type === 'file') {
-          send(el, { kind: 'upload', files: Array.from(el.files ?? []).map((f) => f.name) });
+          const selected = Array.from(el.files ?? []);
+          if (selected.some((file) => file.size > 25 * 1024 * 1024) || selected.reduce((size, file) => size + file.size, 0) > 25 * 1024 * 1024) {
+            send(el, { kind: 'upload', files: [], uploadError: 'Plik lub łączny rozmiar wybranych plików przekracza limit 25 MB.' });
+            return;
+          }
+          void Promise.all(selected.map(async (file) => {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            return { name: file.name, mimeType: file.type || 'application/octet-stream', data: btoa(binary) };
+          })).then((files) => send(el, { kind: 'upload', files })).catch(() => send(el, { kind: 'upload', files: [], uploadError: 'Nie udało się odczytać wybranego pliku.' }));
           return;
         }
       }
