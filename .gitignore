@@ -3,5 +3,6 @@ out/
 release/
 build/ms-playwright/
 test-results/
+projects/
 *.log
 .DS_Store

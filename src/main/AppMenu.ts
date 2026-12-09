@@ -181,6 +181,7 @@ export class AppMenu {
             { type: 'separator' },
             { label: '▶ Odtwórz scenariusz', accelerator: 'F5', enabled: !s.running && s.hasScenario, click: cmd('run.play') },
             { label: 'Odtwórz od zaznaczonego kroku', accelerator: 'F6', enabled: !s.running && s.hasStep, click: cmd('run.playFrom') },
+            { label: 'Odtwórz do zaznaczonego kroku', accelerator: 'Shift+F6', enabled: !s.running && s.hasStep, click: cmd('run.playTo') },
             { label: 'Wykonaj zaznaczony krok', accelerator: 'F10', enabled: !s.running && s.hasStep, click: cmd('run.playStep') },
             { label: 'Odtwórz wszystkie scenariusze', accelerator: 'CmdOrCtrl+F5', enabled: !s.running, click: cmd('run.playAll') },
             { type: 'separator' },

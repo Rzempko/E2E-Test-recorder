@@ -35,6 +35,7 @@ export const MENU_COMMANDS = [
   'run.stopRecording',
   'run.play',
   'run.playFrom',
+  'run.playTo',
   'run.playStep',
   'run.playAll',
   'run.stop',

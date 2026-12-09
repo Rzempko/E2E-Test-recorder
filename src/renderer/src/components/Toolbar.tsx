@@ -150,6 +150,7 @@ export function Toolbar(props: ToolbarProps) {
                 'play',
               )}
           {tool('⤓', 'Odtwórz od kroku', 'Odtwórz od zaznaczonego kroku (F6)', 'run.playFrom', stepBlocked)}
+          {tool('⤒', 'Odtwórz do kroku', 'Odtwórz do zaznaczonego kroku (Shift+F6)', 'run.playTo', stepBlocked)}
           {tool('↦', 'Wykonaj krok', 'Wykonaj tylko zaznaczony krok (F10)', 'run.playStep', stepBlocked)}
           {tool('⏭', 'Odtwórz wszystkie', 'Odtwórz wszystkie scenariusze projektu (Ctrl+F5)', 'run.playAll', playing || recording)}
         </div>

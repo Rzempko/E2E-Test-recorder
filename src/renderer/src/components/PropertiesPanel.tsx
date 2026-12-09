@@ -448,6 +448,9 @@ function StepProperties(props: PropertiesPanelProps & { scenario: Scenario; step
         <button type="button" className="btn" disabled={props.running} onClick={() => props.onCommand('run.playFrom')} title="F6">
           Odtwórz od tego kroku
         </button>
+        <button type="button" className="btn" disabled={props.running} onClick={() => props.onCommand('run.playTo')} title="Shift+F6">
+          Odtwórz do tego kroku
+        </button>
       </div>
       <div className="row">
         <button type="button" className="btn btn-small" onClick={() => props.onCommand('edit.duplicate')}>
