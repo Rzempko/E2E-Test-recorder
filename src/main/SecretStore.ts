@@ -47,6 +47,23 @@ export class SecretStore {
     return this.codec.decode(row.value);
   }
 
+  /**
+   * Wszystkie odszyfrowane wartości – wyłącznie do kontroli w procesie main
+   * (blokada eksportu scenariuszy zawierających sekret jako tekst). Nigdy przez IPC.
+   */
+  entries(): Array<{ name: string; value: string }> {
+    const result: Array<{ name: string; value: string }> = [];
+    for (const { name } of this.list()) {
+      try {
+        const value = this.get(name);
+        if (value !== undefined) result.push({ name, value });
+      } catch {
+        // sekret z innego komputera / uszkodzony – nie da się go porównać
+      }
+    }
+    return result;
+  }
+
   set(name: string, value: string, now: Date = new Date()): void {
     SecretNameSchema.parse(name);
     this.database.db

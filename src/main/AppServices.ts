@@ -1,4 +1,5 @@
 import { RecordingSession } from '../engine/RecordingSession';
+import { findSecretLeaks } from '../import-export/secretLeaks';
 import { ElementPicker } from '../engine/ElementPicker';
 import { addSteps, createScenario, touch } from '../engine/ScenarioEngine';
 import { AppError } from '../shared/errors';
@@ -198,11 +199,22 @@ export class AppServices {
   /** Eksport scenariuszy projektu (przekazanych z edytora). */
   async exportScenarios(input: unknown[], format: 'scenario' | 'pack', path: string): Promise<void> {
     const list = this.parseScenarios(input);
+    const leaks = this.secretLeaks(list);
+    if (leaks.length > 0) {
+      throw new AppError('EXPORT_FAILED', `Eksport zablokowany – scenariusz zawiera wartość lokalnego sekretu jako zwykły tekst:\n${leaks.join('\n')}\n\nZastąp ją odwołaniem do sekretu – sekrety są przechowywane wyłącznie lokalnie.`);
+    }
     if (format === 'scenario' && list.length !== 1) {
       throw new AppError('VALIDATION', 'Plik .trscenario zawiera jeden scenariusz – dla wielu użyj paczki .trpack.');
     }
     const data = format === 'scenario' ? exportScenarioFile(list[0]!) : await exportPack(list, { appVersion: this.appVersion });
     writeFileAtomic(path, data);
+  }
+
+  /** Opisy miejsc, w których scenariusze zawierają wartość lokalnego sekretu (nazwy, nigdy wartości). */
+  secretLeaks(scenarios: Scenario[]): string[] {
+    return findSecretLeaks(scenarios, this.secrets.entries()).map(
+      (l) => `„${l.scenario}”${l.step > 0 ? `, krok ${l.step}` : ''}: wartość sekretu ${l.secret}`,
+    );
   }
 
   parseScenarios(input: unknown[]): Scenario[] {

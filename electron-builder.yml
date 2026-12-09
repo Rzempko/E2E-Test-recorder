@@ -12,6 +12,24 @@ asarUnpack:
 # Przeglądarka jest osadzona w oknie aplikacji (Chromium wbudowane w Electron),
 # więc osobne Chromium Playwrighta nie jest dołączane. Playwright łączy się
 # z nią przez CDP (playwright-core, bez przeglądarek).
+# Electron Fuses – utwardzenie pliku wykonywalnego (ustawiane przy pakowaniu).
+# Bez nich spakowaną aplikację da się uruchomić jako zwykły Node.js
+# (ELECTRON_RUN_AS_NODE), wstrzyknąć kod przez NODE_OPTIONS albo podpiąć
+# debugger do procesu main (--inspect) i odczytać odszyfrowane sekrety.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  # Kod aplikacji tylko z app.asar, sprawdzanego sumą kontrolną wbudowaną w plik wykonywalny.
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  # Cookies profilu szyfrowane kluczem systemu (Windows: DPAPI, bez okien z pytaniem).
+  enableCookieEncryption: true
+  # Panel ładowany przez loadFile (file://) – uprawnienia file:// pozostają.
+  grantFileProtocolExtraPrivileges: true
+  # Zmiana fuses unieważnia podpis ad-hoc (macOS) – podpisz ponownie.
+  resetAdHocDarwinSignature: true
+
 fileAssociations:
   - ext: trproj
     name: Test Recorder Project

@@ -547,7 +547,11 @@ const handlers: IpcHandlerMap = {
   },
   'runs:screenshot': async ({ id, file }) => ({ dataUrl: services.runner.screenshot(id, file) }),
   // ------------------------------------------------------------ eksport / import
-  'export:check': async ({ scenarios }) => ({ warnings: exportWarnings(services.parseScenarios(scenarios)) }),
+  'export:check': async ({ scenarios }) => {
+    const list = services.parseScenarios(scenarios);
+    const leaks = services.secretLeaks(list).map((l) => `${l} – eksport zostanie zablokowany, zastąp ją odwołaniem do sekretu.`);
+    return { warnings: [...leaks, ...exportWarnings(list)] };
+  },
   'export:save': async ({ scenarios, format, fileName }) => {
     const base = safeFileName(fileName || `scenariusze-${new Date().toISOString().slice(0, 10)}`);
     const ext = format === 'scenario' ? 'trscenario' : 'trpack';

@@ -17,7 +17,9 @@
     "test:e2e": "electron-vite build && vitest run --project e2e",
     "test:all": "npm run test && npm run test:e2e",
     "dist:mac": "electron-vite build && electron-builder --mac",
-    "test:packaged": "vitest run --project packaged"
+    "test:packaged": "vitest run --project packaged",
+    "dist:mac:testable": "electron-vite build && electron-builder --mac --dir -c.electronFuses.enableNodeCliInspectArguments=true",
+    "dist:win:testable": "electron-vite build && electron-builder --win --x64 --dir -c.electronFuses.enableNodeCliInspectArguments=true"
   },
   "dependencies": {
     "playwright": "~1.65.2",

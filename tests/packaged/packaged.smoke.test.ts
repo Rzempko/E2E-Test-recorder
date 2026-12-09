@@ -10,7 +10,12 @@ import type { TestServer } from '../fixtures/server';
 /**
  * Smoke test SPAKOWANEJ aplikacji (release/). Sprawdza, że przeglądarka
  * osadzona w oknie i Playwright (CDP, z asar) działają z paczki.
- * Uruchomienie: npm run test:packaged (po npm run dist:mac / dist:win).
+ * Uruchomienie: npm run test:packaged po npm run dist:mac:testable / dist:win:testable.
+ *
+ * Wydanie (dist:mac / dist:win) ma wyłączony fuse EnableNodeCliInspectArguments,
+ * a Playwright (_electron.launch, app.evaluate) steruje procesem main przez
+ * --inspect – dlatego test wymaga wariantu „testable”, różniącego się
+ * wyłącznie tym jednym fuse.
  */
 
 const root = resolve(__dirname, '../..');
